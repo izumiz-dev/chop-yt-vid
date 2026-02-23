@@ -13,7 +13,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
     }
 
-    if (message.action === 'youtubePlayerSeek' && sender.tab?.id) {
+    if (message.action === 'youtubePlayerSeekAndPause' && sender.tab?.id) {
         const startSeconds = message.startSeconds;
         chrome.scripting.executeScript({
             target: { tabId: sender.tab.id },
@@ -23,10 +23,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     const player = document.getElementById('movie_player') as any;
                     if (player && typeof player.seekTo === 'function') {
                         player.seekTo(time, true);
-                        player.playVideo();
+                        player.pauseVideo();
                     } else {
                         const v = document.querySelector('video');
-                        if (v) { v.currentTime = time; v.play(); }
+                        if (v) { v.currentTime = time; v.pause(); }
                     }
                 } catch (e) { }
             },
@@ -96,9 +96,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     cropRectInfo = response.rect;
                     console.log(TAG, 'Got Crop Ratios:', cropRectInfo);
 
-                    // Wait longer (2s) so the user's mouse becomes inactive and YouTube naturally hides its UI.
-                    await delay(2000);
-
                     console.log(TAG, 'Requesting tabCapture stream ID for tabId:', captureTabId);
                     chrome.tabCapture.getMediaStreamId(
                         { targetTabId: captureTabId! },
@@ -115,7 +112,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             await setupOffscreenDocument('src/offscreen/index.html');
                             console.log(TAG, 'Offscreen document ready');
 
-                            await delay(300);
+                            await delay(300); // Give offscreen a moment to fully initialize
 
                             console.log(TAG, 'Sending cropRectInfo to offscreen');
                             chrome.runtime.sendMessage({
@@ -125,17 +122,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                                 if (chrome.runtime.lastError) { /* ignore */ }
                             });
 
-                            await delay(200);
+                            await delay(100);
 
                             isRecording = true;
                             console.log(TAG, 'Sending startOffscreenRecording, duration:', durationMs);
+
+                            // Await the recording ready signal from offscreen
                             chrome.runtime.sendMessage({
                                 action: 'startOffscreenRecording',
                                 streamId: streamId,
                                 duration: durationMs,
-                            }, () => {
+                            }, (recordResponse) => {
                                 if (chrome.runtime.lastError) {
                                     console.error(TAG, 'startOffscreenRecording error:', chrome.runtime.lastError.message);
+                                } else if (recordResponse && recordResponse.status === 'ok') {
+                                    console.log(TAG, 'Offscreen recording started, triggering playback');
+                                    playYouTubeVideo(captureTabId!);
                                 }
                             });
 
@@ -171,6 +173,24 @@ function restoreUI() {
 
 function delay(ms: number) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function playYouTubeVideo(tabId: number) {
+    chrome.scripting.executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: () => {
+            try {
+                const player = document.getElementById('movie_player') as any;
+                if (player && typeof player.playVideo === 'function') {
+                    player.playVideo();
+                } else {
+                    const v = document.querySelector('video');
+                    if (v) { v.play(); }
+                }
+            } catch (e) { }
+        }
+    }).catch(err => console.error(TAG, 'Script injection failed for play:', err));
 }
 
 async function setupOffscreenDocument(path: string) {

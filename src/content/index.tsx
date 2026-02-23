@@ -23,6 +23,9 @@ function ClipPanel() {
 
                 if (sendResponse) sendResponse({ status: 'ok', rect });
             } else if (message.action === 'restoreCapture') {
+                const style = document.getElementById('yt-clip-hide-ui');
+                if (style) style.remove();
+
                 setCaptureStatus('✅ Capture complete! Check your downloads.');
                 setTimeout(() => setCaptureStatus(''), 5000);
             }
@@ -118,7 +121,30 @@ function prepareVideoForCapture(startSeconds: number) {
     // 1. Force play via the YouTube Player API in the MAIN world to avoid 403 / SPA unload errors
     // We send a message to the background script, which uses chrome.scripting.executeScript({ world: "MAIN" }).
     // This securely bypasses YouTube's strict CSP that blocks our inline script tags.
-    chrome.runtime.sendMessage({ action: 'youtubePlayerSeek', startSeconds });
+    chrome.runtime.sendMessage({ action: 'youtubePlayerSeekAndPause', startSeconds });
+
+    // Hide UI elements immediately
+    if (!document.getElementById('yt-clip-hide-ui')) {
+        const style = document.createElement('style');
+        style.id = 'yt-clip-hide-ui';
+        style.textContent = `
+            .ytp-chrome-bottom,
+            .ytp-chrome-top,
+            .ytp-gradient-bottom,
+            .ytp-gradient-top,
+            .ytp-pause-overlay-container,
+            .ytp-watermark,
+            .ytp-ce-element {
+                opacity: 0 !important;
+                pointer-events: none !important;
+                display: none !important;
+            }
+            ytd-watch-flexy[rounded-player] #ytd-player.ytd-watch-flexy {
+                border-radius: 0 !important;
+            }
+        `;
+        document.head.appendChild(style);
+    }
 
     // 2. Fetch the actual dimensions representing exact visible pixels
     // By passing identical width/height to tabCapture video constraints later, 

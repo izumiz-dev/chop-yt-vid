@@ -54,13 +54,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (message.action === 'startOffscreenRecording' && message.streamId) {
         log('Will start recording, streamId length:', message.streamId.length, 'duration:', message.duration);
-        startRecording(message.streamId, message.duration);
-        sendResponse({ status: 'ok' });
+        startRecording(message.streamId, message.duration, sendResponse);
         return true;
     }
 });
 
-async function startRecording(streamId: string, durationMs: number) {
+async function startRecording(streamId: string, durationMs: number, sendResponse: any) {
     try {
         log('Step 1: Calling getUserMedia...');
 
@@ -100,6 +99,7 @@ async function startRecording(streamId: string, durationMs: number) {
         if (!captureCanvas) {
             logError('Canvas not initialized!');
             notifyFinished();
+            if (sendResponse) sendResponse({ status: 'error' });
             return;
         }
 
@@ -123,6 +123,7 @@ async function startRecording(streamId: string, durationMs: number) {
         } else {
             logError('No video tracks available from canvas!');
             notifyFinished();
+            if (sendResponse) sendResponse({ status: 'error' });
             return;
         }
 
@@ -156,6 +157,9 @@ async function startRecording(streamId: string, durationMs: number) {
         await mediaOutput.start();
         log('MediaOutput STARTED. Will auto-stop in', durationMs, 'ms');
 
+        // Notify background script that recording ACTUALLY started, so it can start video playback
+        if (sendResponse) sendResponse({ status: 'ok' });
+
         setTimeout(() => {
             log('Auto-stop timer fired. isRecording:', isRecording);
             if (isRecording) {
@@ -166,6 +170,7 @@ async function startRecording(streamId: string, durationMs: number) {
     } catch (err: any) {
         logError('startRecording FAILED:', err.message, err.stack);
         notifyFinished();
+        if (sendResponse) sendResponse({ status: 'error', message: err.message });
     }
 }
 
