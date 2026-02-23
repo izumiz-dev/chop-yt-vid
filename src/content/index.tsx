@@ -2,6 +2,14 @@ import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { theme } from "../common/theme";
 
+const ASPECT_RATIOS = [
+    { label: 'Original', value: null },
+    { label: '16:9 (Horizontal)', value: 16 / 9 },
+    { label: '9:16 (Vertical)', value: 9 / 16 },
+    { label: '1:1 (Square)', value: 1 },
+    { label: '4:3 (Classic)', value: 4 / 3 },
+];
+
 function ClipPanel() {
     const [startSeconds, setStartSeconds] = useState<number | null>(null);
     const [endSeconds, setEndSeconds] = useState<number | null>(null);
@@ -14,8 +22,11 @@ function ClipPanel() {
     const [force30fps, setForce30fps] = useState<boolean>(false);
     const [isEnabled, setIsEnabled] = useState<boolean>(true);
     const [isCapturing, setIsCapturing] = useState<boolean>(false);
+    const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+    const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
     // Refs for requestVideoFrameCallback tracking
+    const aspectRatioRef = useRef<number | null>(null);
     const prevTimestampRef = useRef<number>(0);
     const fpsAccRef = useRef<number[]>([]);
     const rafIdRef = useRef<number | null>(null);
@@ -64,7 +75,7 @@ function ClipPanel() {
         const handleExtMessage = (message: any, _sender: any, sendResponse: any) => {
             if (message.action === 'prepareCapture') {
                 const start = message.startSeconds ?? startSeconds;
-                const rect = prepareVideoForCapture(start);
+                const rect = prepareVideoForCapture(start, aspectRatioRef.current);
 
                 setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
                 setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
@@ -135,13 +146,79 @@ function ClipPanel() {
             gap: '12px',
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
             position: 'relative',
-            overflow: 'hidden'
         }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ fontSize: '1.8rem', fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
                     🎬 YouTube Clip Capturer
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                    <div style={{ position: 'relative' }}>
+                        <div
+                            onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                            style={{
+                                background: 'rgba(255,255,255,0.05)',
+                                color: theme.colors.text,
+                                border: '1px solid rgba(255,255,255,0.2)',
+                                borderRadius: '8px',
+                                padding: '8px 16px',
+                                fontSize: '1rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                minWidth: '150px',
+                                justifyContent: 'space-between',
+                                transition: 'all 0.2s',
+                            }}
+                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.05)')}
+                        >
+                            <span>{ASPECT_RATIOS.find(r => r.value === aspectRatio)?.label}</span>
+                            <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>▼</span>
+                        </div>
+                        {isDropdownOpen && (
+                            <div style={{
+                                position: 'absolute',
+                                top: '100%',
+                                right: 0,
+                                marginTop: '4px',
+                                background: '#1c1c1e',
+                                border: '1px solid rgba(255,255,255,0.1)',
+                                borderRadius: '8px',
+                                overflow: 'hidden',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                minWidth: '100%',
+                                zIndex: 100,
+                                boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
+                            }}>
+                                {ASPECT_RATIOS.map((option) => (
+                                    <div
+                                        key={option.label}
+                                        onClick={() => {
+                                            setAspectRatio(option.value);
+                                            aspectRatioRef.current = option.value;
+                                            setIsDropdownOpen(false);
+                                        }}
+                                        style={{
+                                            padding: '8px 16px',
+                                            cursor: 'pointer',
+                                            color: option.value === aspectRatio ? theme.colors.primary : theme.colors.text,
+                                            background: option.value === aspectRatio ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
+                                            transition: 'background 0.2s',
+                                            whiteSpace: 'nowrap',
+                                            fontWeight: option.value === aspectRatio ? 'bold' : 'normal',
+                                        }}
+                                        onMouseEnter={e => { if (option.value !== aspectRatio) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
+                                        onMouseLeave={e => { if (option.value !== aspectRatio) e.currentTarget.style.background = 'transparent' }}
+                                    >
+                                        {option.label}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
                     <label style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -263,7 +340,7 @@ function snapFps(raw: number): number {
     return bestDist < 3 ? best : Math.round(raw);
 }
 
-function prepareVideoForCapture(startSeconds: number) {
+function prepareVideoForCapture(startSeconds: number, targetAspectRatio: number | null = null) {
     const video = document.querySelector('video');
     if (!video) return null;
 
@@ -303,11 +380,31 @@ function prepareVideoForCapture(startSeconds: number) {
     const ih = window.innerHeight;
     const dpr = window.devicePixelRatio || 1;
 
+    let videoW = bounds.width;
+    let videoH = bounds.height;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (targetAspectRatio) {
+        const currentRatio = videoW / videoH;
+        if (currentRatio > targetAspectRatio + 0.001) {
+            // Video is wider than target -> Pillarbox (crop sides)
+            const newW = videoH * targetAspectRatio;
+            offsetX = (videoW - newW) / 2;
+            videoW = newW;
+        } else if (currentRatio < targetAspectRatio - 0.001) {
+            // Video is taller than target -> Letterbox (crop top/bottom)
+            const newH = videoW / targetAspectRatio;
+            offsetY = (videoH - newH) / 2;
+            videoH = newH;
+        }
+    }
+
     return {
-        leftRatio: bounds.left / iw,
-        topRatio: bounds.top / ih,
-        widthRatio: bounds.width / iw,
-        heightRatio: bounds.height / ih,
+        leftRatio: (bounds.left + offsetX) / iw,
+        topRatio: (bounds.top + offsetY) / ih,
+        widthRatio: videoW / iw,
+        heightRatio: videoH / ih,
         targetWidth: Math.round(iw * dpr),
         targetHeight: Math.round(ih * dpr),
     };
