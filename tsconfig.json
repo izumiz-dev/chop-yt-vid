@@ -29,5 +29,8 @@
         "src/**/*.tsx",
         "src/**/*.d.ts",
         "vite.config.ts"
+    ],
+    "exclude": [
+        "node_modules"
     ]
 }

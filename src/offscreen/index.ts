@@ -1,4 +1,5 @@
 export { };
+import { Output, Mp4OutputFormat, BufferTarget, MediaStreamVideoTrackSource, MediaStreamAudioTrackSource } from 'mediabunny';
 
 const TAG = '[OFFSCREEN]';
 
@@ -18,8 +19,10 @@ function logError(...args: any[]) {
     });
 }
 
-let mediaRecorder: MediaRecorder | null = null;
-let recordedChunks: Blob[] = [];
+let mediaOutput: Output<Mp4OutputFormat, BufferTarget> | null = null;
+let mediaVideoSource: MediaStreamVideoTrackSource | null = null;
+let mediaAudioSource: MediaStreamAudioTrackSource | null = null;
+let audioResampleCtx: AudioContext | null = null;
 let captureCanvas: HTMLCanvasElement | null = null;
 let ctx: CanvasRenderingContext2D | null = null;
 let videoElement: HTMLVideoElement | null = null;
@@ -103,53 +106,92 @@ async function startRecording(streamId: string, durationMs: number) {
         log('Step 4: Creating canvas stream at 60fps...');
         const canvasStream = captureCanvas.captureStream(60);
 
-        const audioTracks = rawStream.getAudioTracks();
-        if (audioTracks.length > 0) {
-            canvasStream.addTrack(audioTracks[0]);
-            log('Step 5: Audio track added');
+        log('Step 5: Setting up mediabunny Output...');
+        mediaOutput = new Output({
+            format: new Mp4OutputFormat(),
+            target: new BufferTarget(),
+        });
+
+        const videoTracks = canvasStream.getVideoTracks();
+        if (videoTracks.length > 0) {
+            mediaVideoSource = new MediaStreamVideoTrackSource(videoTracks[0], {
+                codec: 'avc',
+                bitrate: 30_000_000 // 30 Mbps for pristine quality
+            });
+            mediaOutput.addVideoTrack(mediaVideoSource);
+            mediaVideoSource.errorPromise.catch(e => logError('VideoSource Error:', e?.message || e));
         } else {
-            log('Step 5: No audio tracks available');
+            logError('No video tracks available from canvas!');
+            notifyFinished();
+            return;
         }
 
-        log('Step 6: Creating MediaRecorder...');
-        const options = { mimeType: 'video/webm; codecs=vp8,opus' };
-        mediaRecorder = new MediaRecorder(canvasStream, options);
+        const audioTracks = rawStream.getAudioTracks();
+        if (audioTracks.length > 0) {
+            log('Step 5: Audio track added. Resampling to 48kHz for AAC encoder...');
 
-        mediaRecorder.ondataavailable = (event) => {
-            if (event.data.size > 0) {
-                recordedChunks.push(event.data);
-            }
-        };
+            // WebCodecs AAC encoder limits sample rate to 48kHz, but Chrome tabCapture may yield 96kHz.
+            // mediabunny infers sampleRate directly from the AudioData chunks, so we must natively resample it 
+            // via WebAudio API before feeding it to MediaStreamAudioTrackSource.
+            audioResampleCtx = new AudioContext({ sampleRate: 48000 });
+            const mediaStreamSource = audioResampleCtx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+            const mediaStreamDest = audioResampleCtx.createMediaStreamDestination();
+            mediaStreamSource.connect(mediaStreamDest);
+            const resampledTrack = mediaStreamDest.stream.getAudioTracks()[0];
 
-        mediaRecorder.onstop = () => {
-            log('MediaRecorder stopped. Chunks:', recordedChunks.length);
-            isRecording = false;
-            saveBlob();
-            cleanup(rawStream);
-            notifyFinished();
-        };
+            mediaAudioSource = new MediaStreamAudioTrackSource(resampledTrack, {
+                codec: 'aac',
+                bitrate: 192_000
+            });
+            mediaOutput.addAudioTrack(mediaAudioSource);
 
-        mediaRecorder.onerror = (event: any) => {
-            logError('MediaRecorder error:', event.error?.message || event);
-            isRecording = false;
-            cleanup(rawStream);
-            notifyFinished();
-        };
+            // Catch and log source-level errors that might cause an empty 153B mp4
+            mediaAudioSource.errorPromise.catch(e => logError('AudioSource Error:', e?.message || e));
+        } else {
+            log('No audio tracks available');
+        }
 
+        log('Step 6: Starting mediabunny Output...');
         isRecording = true;
-        mediaRecorder.start(1000);
-        log('Step 7: MediaRecorder STARTED. Will auto-stop in', durationMs + 500, 'ms');
+        await mediaOutput.start();
+        log('MediaOutput STARTED. Will auto-stop in', durationMs, 'ms');
 
         setTimeout(() => {
-            log('Auto-stop timer fired. isRecording:', isRecording, 'state:', mediaRecorder?.state);
-            if (isRecording && mediaRecorder && mediaRecorder.state !== 'inactive') {
-                mediaRecorder.stop();
-                log('MediaRecorder.stop() called');
+            log('Auto-stop timer fired. isRecording:', isRecording);
+            if (isRecording) {
+                stopBunnyRecording(rawStream);
             }
-        }, durationMs + 500);
+        }, durationMs);
 
     } catch (err: any) {
         logError('startRecording FAILED:', err.message, err.stack);
+        notifyFinished();
+    }
+}
+
+async function stopBunnyRecording(rawStream: MediaStream) {
+    if (!isRecording) return;
+    isRecording = false;
+    log('Stopping mediabunny sources...');
+
+    try {
+        mediaVideoSource?.close();
+        mediaAudioSource?.close();
+
+        if (audioResampleCtx) {
+            await audioResampleCtx.close();
+            audioResampleCtx = null;
+        }
+
+        log('Finalizing output...');
+        await mediaOutput?.finalize();
+        log('Finalized output');
+
+        saveBlob();
+    } catch (e: any) {
+        logError('Error finalizing mediabunny:', e?.message || e);
+    } finally {
+        cleanup(rawStream);
         notifyFinished();
     }
 }
@@ -188,9 +230,10 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
                 const croppedWidth = streamW * cropRectRatios.widthRatio;
                 const croppedHeight = streamH * cropRectRatios.heightRatio;
 
-                // To maintain crispness, set output canvas size exactly to cropped shape
-                captureCanvas.width = Math.round(croppedWidth) || 1920;
-                captureCanvas.height = Math.round(croppedHeight) || 1080;
+                // To maintain crispness, set output canvas size exactly to cropped shape.
+                // WE MUST FORCE EXACT EVEN NUMBERS for H.264 (avc) using bitwise AND `& ~1`
+                captureCanvas.width = (Math.round(croppedWidth) || 1920) & ~1;
+                captureCanvas.height = (Math.round(croppedHeight) || 1080) & ~1;
             } else {
                 // Fallback
                 captureCanvas.width = 1920;
@@ -240,17 +283,23 @@ function drawFrame() {
 }
 
 function saveBlob() {
-    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+    if (!mediaOutput) return;
+
+    const arrayBuffer = mediaOutput.target.buffer;
+    if (!arrayBuffer) {
+        logError('Buffer is null! Nothing to download.');
+        return;
+    }
+    const blob = new Blob([arrayBuffer], { type: 'video/mp4' });
     log('Saving blob, size:', blob.size);
 
     if (blob.size === 0) {
         logError('Blob is empty! Nothing to download.');
-        recordedChunks = [];
         return;
     }
 
     const url = URL.createObjectURL(blob);
-    const filename = `yt-clip-${Date.now()}.webm`;
+    const filename = `yt-clip-${Date.now()}.mp4`;
 
     log('Telling background script to download:', filename);
     chrome.runtime.sendMessage({
@@ -260,8 +309,6 @@ function saveBlob() {
     }, () => {
         if (chrome.runtime.lastError) { /* ignore */ }
     });
-
-    recordedChunks = [];
 }
 
 function cleanup(rawStream: MediaStream) {

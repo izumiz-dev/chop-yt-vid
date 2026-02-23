@@ -101,7 +101,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                     console.log(TAG, 'Requesting tabCapture stream ID for tabId:', captureTabId);
                     chrome.tabCapture.getMediaStreamId(
-                        { targetTabId: captureTabId },
+                        { targetTabId: captureTabId! },
                         async (streamId) => {
                             if (chrome.runtime.lastError || !streamId) {
                                 console.error(TAG, 'tabCapture failed:', chrome.runtime.lastError?.message);
