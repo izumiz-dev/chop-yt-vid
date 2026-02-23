@@ -205,11 +205,27 @@ function ClipPanel() {
             boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
             position: 'relative',
         }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: '1.8rem', fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
-                    🎬 YouTube Clip Capturer
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                    <div style={{ fontSize: '1.8rem', fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
+                        🎬 YouTube Clip Capturer
+                    </div>
+                    {fps > 0 && (
+                        <div style={{
+                            fontSize: '0.85rem',
+                            color: theme.colors.textSecondary,
+                            fontFamily: 'monospace',
+                            background: 'rgba(0,0,0,0.3)',
+                            padding: '4px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            fontWeight: 'bold'
+                        }}>
+                            {fps}fps ▸ F:{currentFrame}
+                        </div>
+                    )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: 'rgba(255,255,255,0.03)', padding: '8px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.05)' }}>
                     <div style={{ position: 'relative' }}>
                         <div
                             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -218,13 +234,13 @@ function ClipPanel() {
                                 color: theme.colors.text,
                                 border: '1px solid rgba(255,255,255,0.2)',
                                 borderRadius: '8px',
-                                padding: '8px 16px',
-                                fontSize: '1rem',
+                                padding: '6px 10px',
+                                fontSize: '0.85rem',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
-                                minWidth: '150px',
+                                minWidth: '120px',
                                 justifyContent: 'space-between',
                                 transition: 'all 0.2s',
                             }}
@@ -259,7 +275,7 @@ function ClipPanel() {
                                             setIsDropdownOpen(false);
                                         }}
                                         style={{
-                                            padding: '8px 16px',
+                                            padding: '6px 10px',
                                             cursor: 'pointer',
                                             color: option.value === aspectRatio ? theme.colors.primary : theme.colors.text,
                                             background: option.value === aspectRatio ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
@@ -285,13 +301,13 @@ function ClipPanel() {
                                 color: theme.colors.text,
                                 border: '1px solid rgba(255,255,255,0.2)',
                                 borderRadius: '8px',
-                                padding: '8px 16px',
-                                fontSize: '1rem',
+                                padding: '6px 10px',
+                                fontSize: '0.85rem',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
-                                minWidth: '130px',
+                                minWidth: '95px',
                                 justifyContent: 'space-between',
                                 transition: 'all 0.2s',
                             }}
@@ -327,7 +343,7 @@ function ClipPanel() {
                                             setIsScaleDropdownOpen(false);
                                         }}
                                         style={{
-                                            padding: '8px 16px',
+                                            padding: '6px 10px',
                                             cursor: 'pointer',
                                             color: option.value === captureScale ? theme.colors.primary : theme.colors.text,
                                             background: option.value === captureScale ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
@@ -353,13 +369,13 @@ function ClipPanel() {
                                 color: theme.colors.text,
                                 border: '1px solid rgba(255,255,255,0.2)',
                                 borderRadius: '8px',
-                                padding: '8px 16px',
-                                fontSize: '1rem',
+                                padding: '6px 10px',
+                                fontSize: '0.85rem',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
-                                minWidth: '160px',
+                                minWidth: '120px',
                                 justifyContent: 'space-between',
                                 transition: 'all 0.2s',
                             }}
@@ -395,7 +411,7 @@ function ClipPanel() {
                                             setIsBitrateDropdownOpen(false);
                                         }}
                                         style={{
-                                            padding: '8px 16px',
+                                            padding: '6px 10px',
                                             cursor: 'pointer',
                                             color: option.value === captureBitrate ? theme.colors.primary : theme.colors.text,
                                             background: option.value === captureBitrate ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
@@ -421,13 +437,13 @@ function ClipPanel() {
                                 color: theme.colors.text,
                                 border: '1px solid rgba(255,255,255,0.2)',
                                 borderRadius: '8px',
-                                padding: '8px 16px',
-                                fontSize: '1rem',
+                                padding: '6px 10px',
+                                fontSize: '0.85rem',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
-                                minWidth: '110px',
+                                minWidth: '95px',
                                 justifyContent: 'space-between',
                                 transition: 'all 0.2s',
                             }}
@@ -463,7 +479,7 @@ function ClipPanel() {
                                             setIsLatencyDropdownOpen(false);
                                         }}
                                         style={{
-                                            padding: '8px 16px',
+                                            padding: '6px 10px',
                                             cursor: 'pointer',
                                             color: option.value === latencyMode ? theme.colors.primary : theme.colors.text,
                                             background: option.value === latencyMode ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
@@ -489,13 +505,13 @@ function ClipPanel() {
                                 color: theme.colors.text,
                                 border: '1px solid rgba(255,255,255,0.2)',
                                 borderRadius: '8px',
-                                padding: '8px 16px',
-                                fontSize: '1rem',
+                                padding: '6px 10px',
+                                fontSize: '0.85rem',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
-                                minWidth: '130px',
+                                minWidth: '95px',
                                 justifyContent: 'space-between',
                                 transition: 'all 0.2s',
                             }}
@@ -531,7 +547,7 @@ function ClipPanel() {
                                             setIsHwAccelDropdownOpen(false);
                                         }}
                                         style={{
-                                            padding: '8px 16px',
+                                            padding: '6px 10px',
                                             cursor: 'pointer',
                                             color: option.value === hwAccel ? theme.colors.primary : theme.colors.text,
                                             background: option.value === hwAccel ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
@@ -549,35 +565,46 @@ function ClipPanel() {
                         )}
                     </div>
 
-                    <label style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        cursor: 'pointer',
-                        fontSize: '1.1rem',
-                        color: force30fps ? theme.colors.primary : theme.colors.textSecondary,
-                        fontWeight: '700'
-                    }}>
-                        <input type="checkbox" checked={force30fps} onChange={(e) => {
-                            const v = (e.target as HTMLInputElement).checked;
+                    <div
+                        onClick={() => {
+                            const v = !force30fps;
                             setForce30fps(v);
                             chrome.storage.local.set({ force30fps: v });
-                        }} style={{ accentColor: theme.colors.primary, width: '22px', height: '22px' }} />
-                        Force 30fps
-                    </label>
-                    {fps > 0 && (
+                        }}
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            fontSize: '0.9rem',
+                            color: force30fps ? theme.colors.primary : theme.colors.textSecondary,
+                            fontWeight: '700',
+                            userSelect: 'none'
+                        }}
+                    >
                         <div style={{
-                            fontSize: '1rem',
-                            color: theme.colors.textSecondary,
-                            fontFamily: 'monospace',
-                            background: 'rgba(0,0,0,0.3)',
-                            padding: '6px 12px',
-                            borderRadius: '8px',
-                            border: '1px solid rgba(255,255,255,0.1)'
+                            width: '36px',
+                            height: '20px',
+                            background: force30fps ? theme.colors.primary : 'rgba(255,255,255,0.2)',
+                            borderRadius: '10px',
+                            position: 'relative',
+                            transition: 'background 0.3s'
                         }}>
-                            {fps}fps ▸ F:{currentFrame}
+                            <div style={{
+                                width: '16px',
+                                height: '16px',
+                                background: '#fff',
+                                borderRadius: '50%',
+                                position: 'absolute',
+                                top: '2px',
+                                left: force30fps ? '18px' : '2px',
+                                transition: 'left 0.3s',
+                                boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                            }} />
                         </div>
-                    )}
+                        Force 30fps
+                    </div>
+
                 </div>
             </div>
 
@@ -599,7 +626,7 @@ function ClipPanel() {
                     </button>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '100px' }}>
                         <span style={{ fontSize: '2rem', fontWeight: 900, fontFamily: 'monospace' }}>{formatTime(startSeconds)}</span>
-                        {startFrame !== null && <span style={{ fontSize: '1.1rem', color: theme.colors.primary, fontFamily: 'monospace', fontWeight: '700' }}>F:{startFrame}</span>}
+                        {startFrame !== null && <span style={{ fontSize: '0.9rem', color: theme.colors.primary, fontFamily: 'monospace', fontWeight: '700' }}>F:{startFrame}</span>}
                     </div>
                 </div>
 
@@ -620,7 +647,7 @@ function ClipPanel() {
                     </button>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '100px' }}>
                         <span style={{ fontSize: '2rem', fontWeight: 900, fontFamily: 'monospace' }}>{formatTime(endSeconds)}</span>
-                        {endFrame !== null && <span style={{ fontSize: '1.1rem', color: theme.colors.primary, fontFamily: 'monospace', fontWeight: '700' }}>F:{endFrame}</span>}
+                        {endFrame !== null && <span style={{ fontSize: '0.9rem', color: theme.colors.primary, fontFamily: 'monospace', fontWeight: '700' }}>F:{endFrame}</span>}
                     </div>
                 </div>
 
