@@ -116,24 +116,9 @@ function prepareVideoForCapture(startSeconds: number) {
     if (!video) return null;
 
     // 1. Force play via the YouTube Player API in the MAIN world to avoid 403 / SPA unload errors
-    // Changing HTML5 video elements directly via DOM is considered "hostile" by the YouTube SPA engine
-    // and corrupts its internal DASH segment tracker, which results in the forbidden / unload errors.
-    const script = document.createElement('script');
-    script.textContent = `
-        try {
-            var player = document.getElementById('movie_player');
-            if (player && typeof player.seekTo === 'function') {
-                player.seekTo(${startSeconds}, true);
-                player.playVideo();
-            } else {
-                // Fallback to video element if player API isn't present for some reason
-                var v = document.querySelector('video');
-                if (v) { v.currentTime = ${startSeconds}; v.play(); }
-            }
-        } catch(e) {}
-    `;
-    document.documentElement.appendChild(script);
-    script.remove();
+    // We send a message to the background script, which uses chrome.scripting.executeScript({ world: "MAIN" }).
+    // This securely bypasses YouTube's strict CSP that blocks our inline script tags.
+    chrome.runtime.sendMessage({ action: 'youtubePlayerSeek', startSeconds });
 
     // 2. Fetch the actual dimensions representing exact visible pixels
     // By passing identical width/height to tabCapture video constraints later, 
