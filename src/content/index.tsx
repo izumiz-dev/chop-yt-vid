@@ -1,37 +1,7 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { theme } from "../common/theme";
-
-const SCALES = [
-    { label: 'Scale: 100%', value: 1.0 },
-    { label: 'Scale: 75%', value: 0.75 },
-    { label: 'Scale: 50%', value: 0.5 },
-];
-
-const BITRATES = [
-    { label: 'Video: 30 Mbps', value: 30000000 },
-    { label: 'Video: 10 Mbps', value: 10000000 },
-    { label: 'Video: 3 Mbps', value: 3000000 },
-];
-
-const ASPECT_RATIOS = [
-    { label: 'Original', value: null },
-    { label: '16:9 (Horizontal)', value: 16 / 9 },
-    { label: '9:16 (Vertical)', value: 9 / 16 },
-    { label: '1:1 (Square)', value: 1 },
-    { label: '4:3 (Classic)', value: 4 / 3 },
-];
-
-const LATENCY_MODES = [
-    { label: 'Realtime', value: 'realtime' },
-    { label: 'Quality', value: 'quality' },
-];
-
-const HW_ACCEL_MODES = [
-    { label: 'GPU (Hard)', value: 'prefer-hardware' },
-    { label: 'CPU (Soft)', value: 'prefer-software' },
-    { label: 'Auto', value: 'no-preference' },
-];
+import { SCALES, BITRATES, ASPECT_RATIOS, LATENCY_MODES, HW_ACCEL_MODES } from "../common/constants";
 
 function ClipPanel() {
     const [startSeconds, setStartSeconds] = useState<number | null>(null);
@@ -69,30 +39,55 @@ function ClipPanel() {
     useEffect(() => {
         const v = document.querySelector('video') as HTMLVideoElement;
         setVideo(v);
-        chrome.storage.local.get(['force30fps', 'extensionEnabled', 'captureScale', 'captureBitrate', 'captureLatency', 'captureHwAccel'], (r: { [key: string]: any }) => {
+        chrome.storage.local.get(['force30fps', 'extensionEnabled', 'captureScale', 'captureBitrate', 'captureLatency', 'captureHwAccel', 'captureAspectRatio'], (r: { [key: string]: any }) => {
             if (r.force30fps) setForce30fps(true);
             setIsEnabled(r.extensionEnabled !== false);
-            if (r.captureScale) {
-                setCaptureScale(r.captureScale);
-                scaleRef.current = r.captureScale;
+            if (r.captureScale !== undefined) {
+                setCaptureScale(r.captureScale as number);
+                scaleRef.current = r.captureScale as number;
             }
-            if (r.captureBitrate) {
-                setCaptureBitrate(r.captureBitrate);
-                bitrateRef.current = r.captureBitrate;
+            if (r.captureBitrate !== undefined) {
+                setCaptureBitrate(r.captureBitrate as number);
+                bitrateRef.current = r.captureBitrate as number;
             }
-            if (r.captureLatency) {
-                setLatencyMode(r.captureLatency);
-                latencyRef.current = r.captureLatency;
+            if (r.captureLatency !== undefined) {
+                setLatencyMode(r.captureLatency as string);
+                latencyRef.current = r.captureLatency as string;
             }
-            if (r.captureHwAccel) {
-                setHwAccel(r.captureHwAccel);
-                hwAccelRef.current = r.captureHwAccel;
+            if (r.captureHwAccel !== undefined) {
+                setHwAccel(r.captureHwAccel as string);
+                hwAccelRef.current = r.captureHwAccel as string;
+            }
+            if (r.captureAspectRatio !== undefined) {
+                setAspectRatio(r.captureAspectRatio as number | null);
+                aspectRatioRef.current = r.captureAspectRatio as number | null;
             }
         });
 
         const storageListener = (changes: { [key: string]: chrome.storage.StorageChange }) => {
             if (changes.extensionEnabled) {
                 setIsEnabled(changes.extensionEnabled.newValue !== false);
+            }
+            if (changes.force30fps) setForce30fps(!!changes.force30fps.newValue);
+            if (changes.captureScale) {
+                setCaptureScale(changes.captureScale.newValue as number);
+                scaleRef.current = changes.captureScale.newValue as number;
+            }
+            if (changes.captureBitrate) {
+                setCaptureBitrate(changes.captureBitrate.newValue as number);
+                bitrateRef.current = changes.captureBitrate.newValue as number;
+            }
+            if (changes.captureLatency) {
+                setLatencyMode(changes.captureLatency.newValue as string);
+                latencyRef.current = changes.captureLatency.newValue as string;
+            }
+            if (changes.captureHwAccel) {
+                setHwAccel(changes.captureHwAccel.newValue as string);
+                hwAccelRef.current = changes.captureHwAccel.newValue as string;
+            }
+            if (changes.captureAspectRatio) {
+                setAspectRatio(changes.captureAspectRatio.newValue as number | null);
+                aspectRatioRef.current = changes.captureAspectRatio.newValue as number | null;
             }
         };
         chrome.storage.onChanged.addListener(storageListener);
@@ -272,6 +267,7 @@ function ClipPanel() {
                                         onClick={() => {
                                             setAspectRatio(option.value);
                                             aspectRatioRef.current = option.value;
+                                            chrome.storage.local.set({ captureAspectRatio: option.value });
                                             setIsDropdownOpen(false);
                                         }}
                                         style={{
