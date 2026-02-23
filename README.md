@@ -1,21 +1,29 @@
 # YouTube Clip Capturer (60fps)
 
-A Chrome extension built with **Preact**, **TypeScript**, and **Vite** designed to capture perfectly cropped, pristine 60fps local clips from YouTube videos directly inside the browser. It overrides basic browser recording limitations to deliver pure, block-noise-free MP4s.
+A Chrome extension built with **Preact**, **TypeScript**, and **Vite** designed to capture perfectly cropped, pristine 60fps local clips from YouTube videos directly inside the browser. It securely overrides basic browser recording limitations to deliver pure, block-noise-free MP4s without capturing any YouTube UI overlays.
 
 ## ✨ Key Features
 
 - **Seamless In-Browser Recording**: Uses Chrome's `tabCapture` API to record the active tab without needing external screen recording software.
-- **Perfect Cropping & UI Removal**: Automatically calculates the exact bounding box of the YouTube video player, guaranteeing the output is perfectly cropped to the video without letterboxing, pillarboxing, or UI overlays.
-- **Pristine Video Quality**: Leverages the advanced **WebCodecs API** (`VideoEncoder` / `AudioEncoder`) alongside the **`mediabunny`** muxer. By bypassing the traditional `MediaRecorder` API, it forces high-bitrate (30Mbps) H.264 (avc) hardware encoding, completely eliminating block-noise in high-motion scenes like gaming or music videos.
-- **Hardware Audio Resampling**: Uses the Web Audio API (`AudioContext`) to natively downsample Chrome's 96kHz tab audio streams to 48kHz on the fly, ensuring full compliance with AAC MP4 encoder limits.
+- **Perfect Cropping & Bounding Math**: Automatically calculates the exact bounding box of the YouTube video player. It strictly enforces even-pixel widths/heights (`& ~1`) required for H.264 encoding.
+- **Custom Aspect Ratios**: On-the-fly pillarboxing and letterboxing math lets you precisely crop the native video output to 16:9, 9:16 (Vertical), 1:1, or 4:3 shapes, completely hiding unwanted regions.
+- **Pristine Video Quality**: Bypasses the traditional `MediaRecorder` API and leverages the advanced **WebCodecs API** (`VideoEncoder` / `AudioEncoder`) alongside the **`mediabunny`** muxer. Forces high-bitrate (up to 30Mbps Variable) H.264 (avc) hardware encoding.
+- **Advanced Capture Settings**: Granular control via an intuitive UI over:
+  - **Scale** (100%, 75%, 50%)
+  - **Bitrate** (30Mbps, 10Mbps, 3Mbps)
+  - **Latency Mode** (Realtime vs Quality)
+  - **Hardware Acceleration** (Prefer GPU / Prefer CPU / Auto)
+  - **Force 30fps Toggle** (Saves space/processing power when 60fps isn't needed)
+- **Hardware Audio Resampling**: Uses the Web Audio API (`AudioContext`) to natively downsample Chrome's 96kHz tab audio streams to 48kHz on the fly, ensuring full compliance with WebCodecs AAC MP4 encoder limits.
 
 ## 🏗 Architecture / Tech Stack
 
 - **Framework**: Preact + TypeScript
 - **Build Tool**: Vite + CRXJS Vite Plugin
-- **Background Service Worker**: Coordinates the overall pipeline, requests `tabCapture` stream IDs, invokes the offscreen document, and manages blob downloads.
-- **Content Script**: Injects a sleek control panel directly below the YouTube player to mark "Start" and "End" points. It also calculates the strict sub-pixel dimensions of the video element.
-- **Offscreen Document**: The heavy lifter. It consumes the tab stream, applies precise cropping by rendering to a hidden canvas (enforcing even-pixel widths via `& ~1`), and pipes the 60fps raw video and audio frames directly into `mediabunny`/WebCodecs to generate the MP4.
+- **Background Service Worker**: Coordinates the overall pipeline, requests `tabCapture` stream IDs, forces precise YouTube Player seeking using `chrome.scripting` in the `MAIN` world (to bypass strict CSP/unload errors), and manages blob downloads.
+- **Content Script**: Injects a sleek `ClipPanel` directly below the YouTube player to mark "Start" and "End" points, select configurations, and preview exact FPS. It calculates the strict sub-pixel dimensions and handles dynamically hiding the YouTube player UI elements during the capture phase.
+- **Popup UI**: Serves as a strictly defined read-only informational display summarizing your exact settings, duration bounds, and frame counts. Hosts the master "Start Capture" safely away from webpage context.
+- **Offscreen Document**: The heavy lifter. It consumes the tab stream matching exact physical tab aspect ratios (to prevent native `tabCapture` letterboxing), applies precise cropping by rendering to a hidden canvas, and pipes the 60fps/30fps raw video and resampled audio frames directly into `mediabunny`/WebCodecs to generate the MP4.
 
 ## 🚀 How to Build and Run
 
@@ -39,13 +47,16 @@ A Chrome extension built with **Preact**, **TypeScript**, and **Vite** designed 
 ## 🎬 Usage Instructions
 
 1. Go to any YouTube video (`youtube.com/watch...`).
-2. Scroll just below the player. You will see an injected control panel: **"🎬 Clip this Video (max 30s)"**.
-3. Scrub the video and click **Set Start** and **Set End** to define your clip boundaries. (Maximum allowed duration is 30 seconds).
-4. Unfocus your mouse from the player so that YouTube hides its timeline/UI overlays.
-5. Click the extension's icon in the top right Chrome toolbar to open the popup.
-6. Click **Start Capture**.
-7. **DO NOT** move your mouse, scroll, or switch tabs while the recording is active.
-8. Once the auto-timer finishes, a pristine `.mp4` file will automatically download to your computer.
+2. Scroll just below the player. You will see an injected control panel: **"🎬 YouTube Clip Capturer"**.
+3. Use the on-page dropdown menus to customize your **Aspect Ratio**, **Scale**, **Bitrate**, **Latency**, and **Hardware Acceleration**. You can also toggle **Force 30fps**.
+4. Play the video and use the **Set Start** and **Set End** buttons to define your clip boundaries. Maximum allowed duration is 30 seconds.
+5. Once your boundaries are set and valid, click the extension's icon in the top right Chrome toolbar to open the Popup.
+6. Review the summary of your recording parameters in the popup.
+7. Click **🚀 Start Capture** in the popup.
+8. The extension will automatically pause the video, eliminate YouTube UI overlays, sync playback perfectly with the recording start time, and begin capturing.
+9. **DO NOT** move your mouse, scroll, or switch tabs while the recording is active.
+10. Once the auto-timer finishes, a pristine `.mp4` file will automatically compile and download to your computer.
 
 ## 📝 License
+
 MIT
