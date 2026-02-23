@@ -2,10 +2,16 @@ import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { theme } from "../common/theme";
 
-const QUALITIES = [
-    { label: 'Pristine (100%)', value: 'pristine' },
-    { label: 'Standard (75%)', value: 'standard' },
-    { label: 'Light (50%)', value: 'light' },
+const SCALES = [
+    { label: 'Scale: 100%', value: 1.0 },
+    { label: 'Scale: 75%', value: 0.75 },
+    { label: 'Scale: 50%', value: 0.5 },
+];
+
+const BITRATES = [
+    { label: 'Video: 30 Mbps', value: 30000000 },
+    { label: 'Video: 10 Mbps', value: 10000000 },
+    { label: 'Video: 3 Mbps', value: 3000000 },
 ];
 
 const ASPECT_RATIOS = [
@@ -41,8 +47,10 @@ function ClipPanel() {
     const [isCapturing, setIsCapturing] = useState<boolean>(false);
     const [aspectRatio, setAspectRatio] = useState<number | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-    const [quality, setQuality] = useState<string>('pristine');
-    const [isQualityDropdownOpen, setIsQualityDropdownOpen] = useState(false);
+    const [captureScale, setCaptureScale] = useState<number>(1.0);
+    const [isScaleDropdownOpen, setIsScaleDropdownOpen] = useState(false);
+    const [captureBitrate, setCaptureBitrate] = useState<number>(30000000);
+    const [isBitrateDropdownOpen, setIsBitrateDropdownOpen] = useState(false);
     const [latencyMode, setLatencyMode] = useState<string>('realtime');
     const [isLatencyDropdownOpen, setIsLatencyDropdownOpen] = useState(false);
     const [hwAccel, setHwAccel] = useState<string>('prefer-hardware');
@@ -50,7 +58,8 @@ function ClipPanel() {
 
     // Refs for requestVideoFrameCallback tracking
     const aspectRatioRef = useRef<number | null>(null);
-    const qualityRef = useRef<string>('pristine');
+    const scaleRef = useRef<number>(1.0);
+    const bitrateRef = useRef<number>(30000000);
     const latencyRef = useRef<string>('realtime');
     const hwAccelRef = useRef<string>('prefer-hardware');
     const prevTimestampRef = useRef<number>(0);
@@ -60,12 +69,16 @@ function ClipPanel() {
     useEffect(() => {
         const v = document.querySelector('video') as HTMLVideoElement;
         setVideo(v);
-        chrome.storage.local.get(['force30fps', 'extensionEnabled', 'captureQuality', 'captureLatency', 'captureHwAccel'], (r: { [key: string]: any }) => {
+        chrome.storage.local.get(['force30fps', 'extensionEnabled', 'captureScale', 'captureBitrate', 'captureLatency', 'captureHwAccel'], (r: { [key: string]: any }) => {
             if (r.force30fps) setForce30fps(true);
             setIsEnabled(r.extensionEnabled !== false);
-            if (r.captureQuality) {
-                setQuality(r.captureQuality);
-                qualityRef.current = r.captureQuality;
+            if (r.captureScale) {
+                setCaptureScale(r.captureScale);
+                scaleRef.current = r.captureScale;
+            }
+            if (r.captureBitrate) {
+                setCaptureBitrate(r.captureBitrate);
+                bitrateRef.current = r.captureBitrate;
             }
             if (r.captureLatency) {
                 setLatencyMode(r.captureLatency);
@@ -121,7 +134,8 @@ function ClipPanel() {
                 if (sendResponse) sendResponse({
                     status: 'ok',
                     rect,
-                    quality: qualityRef.current,
+                    scale: scaleRef.current,
+                    videoBitrate: bitrateRef.current,
                     latencyMode: latencyRef.current,
                     hwAccel: hwAccelRef.current
                 });
@@ -265,7 +279,7 @@ function ClipPanel() {
 
                     <div style={{ position: 'relative' }}>
                         <div
-                            onClick={() => setIsQualityDropdownOpen(!isQualityDropdownOpen)}
+                            onClick={() => setIsScaleDropdownOpen(!isScaleDropdownOpen)}
                             style={{
                                 background: 'rgba(255,255,255,0.05)',
                                 color: theme.colors.text,
@@ -277,17 +291,17 @@ function ClipPanel() {
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
-                                minWidth: '150px',
+                                minWidth: '130px',
                                 justifyContent: 'space-between',
                                 transition: 'all 0.2s',
                             }}
                             onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
                             onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.05)')}
                         >
-                            <span>{QUALITIES.find(r => r.value === quality)?.label}</span>
+                            <span>{SCALES.find(r => r.value === captureScale)?.label}</span>
                             <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>▼</span>
                         </div>
-                        {isQualityDropdownOpen && (
+                        {isScaleDropdownOpen && (
                             <div style={{
                                 position: 'absolute',
                                 top: '100%',
@@ -303,26 +317,94 @@ function ClipPanel() {
                                 zIndex: 100,
                                 boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
                             }}>
-                                {QUALITIES.map((option: { label: string, value: string }) => (
+                                {SCALES.map((option: { label: string, value: number }) => (
                                     <div
                                         key={option.value}
                                         onClick={() => {
-                                            setQuality(option.value);
-                                            qualityRef.current = option.value;
-                                            chrome.storage.local.set({ captureQuality: option.value });
-                                            setIsQualityDropdownOpen(false);
+                                            setCaptureScale(option.value);
+                                            scaleRef.current = option.value;
+                                            chrome.storage.local.set({ captureScale: option.value });
+                                            setIsScaleDropdownOpen(false);
                                         }}
                                         style={{
                                             padding: '8px 16px',
                                             cursor: 'pointer',
-                                            color: option.value === quality ? theme.colors.primary : theme.colors.text,
-                                            background: option.value === quality ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
+                                            color: option.value === captureScale ? theme.colors.primary : theme.colors.text,
+                                            background: option.value === captureScale ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
                                             transition: 'background 0.2s',
                                             whiteSpace: 'nowrap',
-                                            fontWeight: option.value === quality ? 'bold' : 'normal',
+                                            fontWeight: option.value === captureScale ? 'bold' : 'normal',
                                         }}
-                                        onMouseEnter={e => { if (option.value !== quality) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
-                                        onMouseLeave={e => { if (option.value !== quality) e.currentTarget.style.background = 'transparent' }}
+                                        onMouseEnter={e => { if (option.value !== captureScale) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
+                                        onMouseLeave={e => { if (option.value !== captureScale) e.currentTarget.style.background = 'transparent' }}
+                                    >
+                                        {option.label}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={{ position: 'relative' }}>
+                        <div
+                            onClick={() => setIsBitrateDropdownOpen(!isBitrateDropdownOpen)}
+                            style={{
+                                background: 'rgba(255,255,255,0.05)',
+                                color: theme.colors.text,
+                                border: '1px solid rgba(255,255,255,0.2)',
+                                borderRadius: '8px',
+                                padding: '8px 16px',
+                                fontSize: '1rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                minWidth: '160px',
+                                justifyContent: 'space-between',
+                                transition: 'all 0.2s',
+                            }}
+                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.05)')}
+                        >
+                            <span>{BITRATES.find(r => r.value === captureBitrate)?.label}</span>
+                            <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>▼</span>
+                        </div>
+                        {isBitrateDropdownOpen && (
+                            <div style={{
+                                position: 'absolute',
+                                top: '100%',
+                                right: 0,
+                                marginTop: '4px',
+                                background: '#1c1c1e',
+                                border: '1px solid rgba(255,255,255,0.1)',
+                                borderRadius: '8px',
+                                overflow: 'hidden',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                minWidth: '100%',
+                                zIndex: 100,
+                                boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
+                            }}>
+                                {BITRATES.map((option: { label: string, value: number }) => (
+                                    <div
+                                        key={option.value}
+                                        onClick={() => {
+                                            setCaptureBitrate(option.value);
+                                            bitrateRef.current = option.value;
+                                            chrome.storage.local.set({ captureBitrate: option.value });
+                                            setIsBitrateDropdownOpen(false);
+                                        }}
+                                        style={{
+                                            padding: '8px 16px',
+                                            cursor: 'pointer',
+                                            color: option.value === captureBitrate ? theme.colors.primary : theme.colors.text,
+                                            background: option.value === captureBitrate ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
+                                            transition: 'background 0.2s',
+                                            whiteSpace: 'nowrap',
+                                            fontWeight: option.value === captureBitrate ? 'bold' : 'normal',
+                                        }}
+                                        onMouseEnter={e => { if (option.value !== captureBitrate) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
+                                        onMouseLeave={e => { if (option.value !== captureBitrate) e.currentTarget.style.background = 'transparent' }}
                                     >
                                         {option.label}
                                     </div>

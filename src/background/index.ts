@@ -148,7 +148,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                                 duration: durationMs,
                                 targetFrameCount: targetFrameCount,
                                 force30fps: force30fps,
-                                quality: response.quality || 'pristine',
+                                scale: response.scale || 1.0,
+                                videoBitrate: response.videoBitrate || 30000000,
                                 latencyMode: response.latencyMode || 'realtime',
                                 hwAccel: response.hwAccel || 'prefer-hardware',
                             }, (recordResponse: any) => {
