@@ -29,6 +29,7 @@ let videoElement: HTMLVideoElement | null = null;
 let drawIntervalId: number | null = null;
 let isRecording = false;
 let recordFps = 60;
+let currentQuality = 'pristine';
 
 // Will store relative ratios from Content Script
 let cropRectRatios: any = null;
@@ -55,7 +56,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (message.action === 'startOffscreenRecording' && message.streamId) {
         recordFps = message.force30fps ? 30 : 60;
-        log('Will start recording, streamId length:', message.streamId.length, 'duration:', message.duration, 'fps:', recordFps);
+        currentQuality = message.quality || 'pristine';
+        log('Will start recording, streamId length:', message.streamId.length, 'duration:', message.duration, 'fps:', recordFps, 'quality:', currentQuality);
         startRecording(message.streamId, message.duration, sendResponse);
         return true;
     }
@@ -116,9 +118,13 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
 
         const videoTracks = canvasStream.getVideoTracks();
         if (videoTracks.length > 0) {
+            let videoBitrate = 30_000_000;
+            if (currentQuality === 'standard') videoBitrate = 10_000_000;
+            if (currentQuality === 'light') videoBitrate = 3_000_000;
+
             mediaVideoSource = new MediaStreamVideoTrackSource(videoTracks[0], {
                 codec: 'avc',
-                bitrate: 30_000_000 // 30 Mbps for pristine quality
+                bitrate: videoBitrate
             });
             mediaOutput.addVideoTrack(mediaVideoSource);
             mediaVideoSource.errorPromise.catch(e => logError('VideoSource Error:', e?.message || e));
@@ -142,9 +148,12 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
             mediaStreamSource.connect(mediaStreamDest);
             const resampledTrack = mediaStreamDest.stream.getAudioTracks()[0];
 
+            let audioBitrate = 192_000;
+            if (currentQuality === 'light') audioBitrate = 96_000;
+
             mediaAudioSource = new MediaStreamAudioTrackSource(resampledTrack, {
                 codec: 'aac',
-                bitrate: 192_000
+                bitrate: audioBitrate
             });
             mediaOutput.addAudioTrack(mediaAudioSource);
 
@@ -228,6 +237,10 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
             }
             ctx = captureCanvas.getContext('2d', { alpha: false });
 
+            let scale = 1.0;
+            if (currentQuality === 'standard') scale = 0.75;
+            if (currentQuality === 'light') scale = 0.5;
+
             // Using the actual stream resolution, compute exactly how many pixels the cropped region is
             if (cropRectRatios && cropRectRatios.widthRatio && cropRectRatios.heightRatio) {
                 const streamW = videoElement!.videoWidth;
@@ -235,8 +248,8 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
 
                 // If stream resolution matches crop completely, just use that.
                 // Otherwise calculate cropped dimension precisely:
-                const croppedWidth = streamW * cropRectRatios.widthRatio;
-                const croppedHeight = streamH * cropRectRatios.heightRatio;
+                const croppedWidth = streamW * cropRectRatios.widthRatio * scale;
+                const croppedHeight = streamH * cropRectRatios.heightRatio * scale;
 
                 // To maintain crispness, set output canvas size exactly to cropped shape.
                 // WE MUST FORCE EXACT EVEN NUMBERS for H.264 (avc) using bitwise AND `& ~1`
@@ -244,15 +257,28 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
                 captureCanvas.height = (Math.round(croppedHeight) || 1080) & ~1;
             } else {
                 // Fallback
-                captureCanvas.width = 1920;
-                captureCanvas.height = 1080;
+                captureCanvas.width = (1920 * scale) & ~1;
+                captureCanvas.height = (1080 * scale) & ~1;
             }
 
             log('Canvas output size set to:', captureCanvas.width, 'x', captureCanvas.height);
 
-            const drawInterval = recordFps >= 60 ? 16 : 33; // 16ms ≈ 60fps, 33ms ≈ 30fps
-            drawIntervalId = window.setInterval(drawFrame, drawInterval);
-            log(`Draw loop started with setInterval(${drawInterval}ms) for ${recordFps}fps`);
+            const drawIfNewFrame = (_now: DOMHighResTimeStamp, _metadata: VideoFrameCallbackMetadata) => {
+                if (!isRecording) return;
+                drawFrame();
+                if (videoElement && 'requestVideoFrameCallback' in videoElement) {
+                    (videoElement as any).requestVideoFrameCallback(drawIfNewFrame);
+                }
+            };
+
+            if (videoElement && 'requestVideoFrameCallback' in videoElement) {
+                (videoElement as any).requestVideoFrameCallback(drawIfNewFrame);
+                log('Draw loop started using requestVideoFrameCallback');
+            } else {
+                const drawInterval = recordFps >= 60 ? 16 : 33; // 16ms ≈ 60fps, 33ms ≈ 30fps
+                drawIntervalId = window.setInterval(drawFrame, drawInterval);
+                log(`Draw loop started with setInterval(${drawInterval}ms) for ${recordFps}fps`);
+            }
 
             resolve();
         };

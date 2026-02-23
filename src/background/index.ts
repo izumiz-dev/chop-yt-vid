@@ -148,6 +148,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                                 duration: durationMs,
                                 targetFrameCount: targetFrameCount,
                                 force30fps: force30fps,
+                                quality: response.quality || 'pristine',
                             }, (recordResponse: any) => {
                                 if (chrome.runtime.lastError) {
                                     console.error(TAG, 'startOffscreenRecording error:', chrome.runtime.lastError.message);

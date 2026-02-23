@@ -2,6 +2,12 @@ import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { theme } from "../common/theme";
 
+const QUALITIES = [
+    { label: 'Pristine (100%)', value: 'pristine' },
+    { label: 'Standard (75%)', value: 'standard' },
+    { label: 'Light (50%)', value: 'light' },
+];
+
 const ASPECT_RATIOS = [
     { label: 'Original', value: null },
     { label: '16:9 (Horizontal)', value: 16 / 9 },
@@ -9,6 +15,7 @@ const ASPECT_RATIOS = [
     { label: '1:1 (Square)', value: 1 },
     { label: '4:3 (Classic)', value: 4 / 3 },
 ];
+
 
 function ClipPanel() {
     const [startSeconds, setStartSeconds] = useState<number | null>(null);
@@ -24,9 +31,12 @@ function ClipPanel() {
     const [isCapturing, setIsCapturing] = useState<boolean>(false);
     const [aspectRatio, setAspectRatio] = useState<number | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    const [quality, setQuality] = useState<string>('pristine');
+    const [isQualityDropdownOpen, setIsQualityDropdownOpen] = useState(false);
 
     // Refs for requestVideoFrameCallback tracking
     const aspectRatioRef = useRef<number | null>(null);
+    const qualityRef = useRef<string>('pristine');
     const prevTimestampRef = useRef<number>(0);
     const fpsAccRef = useRef<number[]>([]);
     const rafIdRef = useRef<number | null>(null);
@@ -34,9 +44,13 @@ function ClipPanel() {
     useEffect(() => {
         const v = document.querySelector('video') as HTMLVideoElement;
         setVideo(v);
-        chrome.storage.local.get(['force30fps', 'extensionEnabled'], (r) => {
+        chrome.storage.local.get(['force30fps', 'extensionEnabled', 'captureQuality'], (r: { [key: string]: any }) => {
             if (r.force30fps) setForce30fps(true);
             setIsEnabled(r.extensionEnabled !== false);
+            if (r.captureQuality) {
+                setQuality(r.captureQuality);
+                qualityRef.current = r.captureQuality;
+            }
         });
 
         const storageListener = (changes: { [key: string]: chrome.storage.StorageChange }) => {
@@ -80,7 +94,7 @@ function ClipPanel() {
                 setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
                 setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
 
-                if (sendResponse) sendResponse({ status: 'ok', rect });
+                if (sendResponse) sendResponse({ status: 'ok', rect, quality: qualityRef.current });
             } else if (message.action === 'restoreCapture') {
                 const style = document.getElementById('yt-clip-hide-ui');
                 if (style) style.remove();
@@ -192,7 +206,7 @@ function ClipPanel() {
                                 zIndex: 100,
                                 boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
                             }}>
-                                {ASPECT_RATIOS.map((option) => (
+                                {ASPECT_RATIOS.map((option: { label: string, value: number | null }) => (
                                     <div
                                         key={option.label}
                                         onClick={() => {
@@ -211,6 +225,74 @@ function ClipPanel() {
                                         }}
                                         onMouseEnter={e => { if (option.value !== aspectRatio) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
                                         onMouseLeave={e => { if (option.value !== aspectRatio) e.currentTarget.style.background = 'transparent' }}
+                                    >
+                                        {option.label}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={{ position: 'relative' }}>
+                        <div
+                            onClick={() => setIsQualityDropdownOpen(!isQualityDropdownOpen)}
+                            style={{
+                                background: 'rgba(255,255,255,0.05)',
+                                color: theme.colors.text,
+                                border: '1px solid rgba(255,255,255,0.2)',
+                                borderRadius: '8px',
+                                padding: '8px 16px',
+                                fontSize: '1rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                minWidth: '150px',
+                                justifyContent: 'space-between',
+                                transition: 'all 0.2s',
+                            }}
+                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.05)')}
+                        >
+                            <span>{QUALITIES.find(r => r.value === quality)?.label}</span>
+                            <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>▼</span>
+                        </div>
+                        {isQualityDropdownOpen && (
+                            <div style={{
+                                position: 'absolute',
+                                top: '100%',
+                                right: 0,
+                                marginTop: '4px',
+                                background: '#1c1c1e',
+                                border: '1px solid rgba(255,255,255,0.1)',
+                                borderRadius: '8px',
+                                overflow: 'hidden',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                minWidth: '100%',
+                                zIndex: 100,
+                                boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
+                            }}>
+                                {QUALITIES.map((option: { label: string, value: string }) => (
+                                    <div
+                                        key={option.value}
+                                        onClick={() => {
+                                            setQuality(option.value);
+                                            qualityRef.current = option.value;
+                                            chrome.storage.local.set({ captureQuality: option.value });
+                                            setIsQualityDropdownOpen(false);
+                                        }}
+                                        style={{
+                                            padding: '8px 16px',
+                                            cursor: 'pointer',
+                                            color: option.value === quality ? theme.colors.primary : theme.colors.text,
+                                            background: option.value === quality ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
+                                            transition: 'background 0.2s',
+                                            whiteSpace: 'nowrap',
+                                            fontWeight: option.value === quality ? 'bold' : 'normal',
+                                        }}
+                                        onMouseEnter={e => { if (option.value !== quality) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
+                                        onMouseLeave={e => { if (option.value !== quality) e.currentTarget.style.background = 'transparent' }}
                                     >
                                         {option.label}
                                     </div>
