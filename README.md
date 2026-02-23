@@ -1,5 +1,7 @@
 # YouTube Clip Capturer (60fps)
 
+[日本語](README.ja.md)
+
 A Chrome extension built with **Preact**, **TypeScript**, and **Vite** designed to capture perfectly cropped, pristine 60fps local clips from YouTube videos directly inside the browser. It securely overrides basic browser recording limitations to deliver pure, block-noise-free MP4s without capturing any YouTube UI overlays.
 
 ## ✨ Key Features
