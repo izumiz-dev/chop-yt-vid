@@ -1,16 +1,27 @@
 {
     "manifest_version": 3,
-    "name": "Chop YT Vid Extension",
+    "name": "YouTube Clip Capturer (60fps)",
     "version": "1.0.0",
-    "description": "Preact + TS Chrome Extension",
+    "description": "Capture a perfectly cropped, high-quality 60fps clip from YouTube videos without UI.",
+    "permissions": [
+        "activeTab",
+        "scripting",
+        "tabCapture",
+        "offscreen",
+        "downloads",
+        "storage"
+    ],
+    "host_permissions": [
+        "*://*.youtube.com/*"
+    ],
     "action": {
-        "default_popup": "src/popup/index.html"
+        "default_popup": "src/popup/index.html",
+        "default_title": "Clip this Video"
     },
     "content_scripts": [
         {
             "matches": [
-                "https://*/*",
-                "http://*/*"
+                "*://*.youtube.com/watch*"
             ],
             "js": [
                 "src/content/index.tsx"
@@ -20,5 +31,15 @@
     "background": {
         "service_worker": "src/background/index.ts",
         "type": "module"
-    }
+    },
+    "web_accessible_resources": [
+        {
+            "resources": [
+                "src/offscreen/index.html"
+            ],
+            "matches": [
+                "*://*.youtube.com/*"
+            ]
+        }
+    ]
 }

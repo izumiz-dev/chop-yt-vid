@@ -4,5 +4,12 @@ import { crx } from "@crxjs/vite-plugin";
 import manifest from "./src/manifest.json";
 
 export default defineConfig({
-    plugins: [preact(), crx({ manifest })]
+    plugins: [preact(), crx({ manifest })],
+    build: {
+        rollupOptions: {
+            input: {
+                offscreen: "src/offscreen/index.html",
+            }
+        }
+    }
 });
