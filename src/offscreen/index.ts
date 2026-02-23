@@ -124,7 +124,10 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
 
             mediaVideoSource = new MediaStreamVideoTrackSource(videoTracks[0], {
                 codec: 'avc',
-                bitrate: videoBitrate
+                bitrate: videoBitrate,
+                latencyMode: 'realtime',
+                hardwareAcceleration: 'prefer-hardware',
+                bitrateMode: 'variable'
             });
             mediaOutput.addVideoTrack(mediaVideoSource);
             mediaVideoSource.errorPromise.catch(e => logError('VideoSource Error:', e?.message || e));
@@ -148,12 +151,9 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
             mediaStreamSource.connect(mediaStreamDest);
             const resampledTrack = mediaStreamDest.stream.getAudioTracks()[0];
 
-            let audioBitrate = 192_000;
-            if (currentQuality === 'light') audioBitrate = 96_000;
-
             mediaAudioSource = new MediaStreamAudioTrackSource(resampledTrack, {
                 codec: 'aac',
-                bitrate: audioBitrate
+                bitrate: 192_000
             });
             mediaOutput.addAudioTrack(mediaAudioSource);
 
@@ -263,22 +263,9 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
 
             log('Canvas output size set to:', captureCanvas.width, 'x', captureCanvas.height);
 
-            const drawIfNewFrame = (_now: DOMHighResTimeStamp, _metadata: VideoFrameCallbackMetadata) => {
-                if (!isRecording) return;
-                drawFrame();
-                if (videoElement && 'requestVideoFrameCallback' in videoElement) {
-                    (videoElement as any).requestVideoFrameCallback(drawIfNewFrame);
-                }
-            };
-
-            if (videoElement && 'requestVideoFrameCallback' in videoElement) {
-                (videoElement as any).requestVideoFrameCallback(drawIfNewFrame);
-                log('Draw loop started using requestVideoFrameCallback');
-            } else {
-                const drawInterval = recordFps >= 60 ? 16 : 33; // 16ms ≈ 60fps, 33ms ≈ 30fps
-                drawIntervalId = window.setInterval(drawFrame, drawInterval);
-                log(`Draw loop started with setInterval(${drawInterval}ms) for ${recordFps}fps`);
-            }
+            const drawInterval = recordFps >= 60 ? 16 : 33; // 16ms ≈ 60fps, 33ms ≈ 30fps
+            drawIntervalId = window.setInterval(drawFrame, drawInterval);
+            log(`Draw loop started with setInterval(${drawInterval}ms) for ${recordFps}fps`);
 
             resolve();
         };
