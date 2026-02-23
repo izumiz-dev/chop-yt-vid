@@ -707,6 +707,9 @@ function prepareVideoForCapture(startSeconds: number, targetAspectRatio: number 
         const style = document.createElement('style');
         style.id = 'yt-clip-hide-ui';
         style.textContent = `
+            body, body * {
+                cursor: none !important;
+            }
             .ytp-chrome-bottom,
             .ytp-chrome-top,
             .ytp-gradient-bottom,
