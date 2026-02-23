@@ -61,8 +61,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         const startSeconds = message.startSeconds;
         const endSeconds = message.endSeconds;
-        const durationMs = (endSeconds - startSeconds) * 1000;
-        console.log(TAG, `Capture requested: ${startSeconds}s -> ${endSeconds}s (${durationMs}ms)`);
+        const startFrame = message.startFrame;
+        const endFrame = message.endFrame;
+        const clipFps = message.fps;
+        const force30fps = !!message.force30fps;
+
+        // Prefer frame-based duration when available, fall back to seconds
+        let durationMs: number;
+        let targetFrameCount: number | null = null;
+        if (startFrame != null && endFrame != null && clipFps && clipFps > 0) {
+            targetFrameCount = endFrame - startFrame;
+            durationMs = (targetFrameCount / clipFps) * 1000;
+            console.log(TAG, `Capture requested: F${startFrame} -> F${endFrame} (${targetFrameCount} frames @ ${clipFps}fps = ${durationMs}ms)`);
+        } else {
+            durationMs = (endSeconds - startSeconds) * 1000;
+            console.log(TAG, `Capture requested: ${startSeconds}s -> ${endSeconds}s (${durationMs}ms)`);
+        }
 
         chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
             if (!tabs || tabs.length === 0 || !tabs[0].url) {
@@ -132,7 +146,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                                 action: 'startOffscreenRecording',
                                 streamId: streamId,
                                 duration: durationMs,
-                            }, (recordResponse) => {
+                                targetFrameCount: targetFrameCount,
+                                force30fps: force30fps,
+                            }, (recordResponse: any) => {
                                 if (chrome.runtime.lastError) {
                                     console.error(TAG, 'startOffscreenRecording error:', chrome.runtime.lastError.message);
                                 } else if (recordResponse && recordResponse.status === 'ok') {
@@ -153,6 +169,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
 
         return true;
+    }
+
+    if (message.action === 'openPopup') {
+        chrome.action.openPopup();
+        return;
     }
 
     if (message.action === 'recordingFinished') {

@@ -28,6 +28,7 @@ let ctx: CanvasRenderingContext2D | null = null;
 let videoElement: HTMLVideoElement | null = null;
 let drawIntervalId: number | null = null;
 let isRecording = false;
+let recordFps = 60;
 
 // Will store relative ratios from Content Script
 let cropRectRatios: any = null;
@@ -53,7 +54,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.action === 'startOffscreenRecording' && message.streamId) {
-        log('Will start recording, streamId length:', message.streamId.length, 'duration:', message.duration);
+        recordFps = message.force30fps ? 30 : 60;
+        log('Will start recording, streamId length:', message.streamId.length, 'duration:', message.duration, 'fps:', recordFps);
         startRecording(message.streamId, message.duration, sendResponse);
         return true;
     }
@@ -78,8 +80,8 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
                 mandatory: {
                     chromeMediaSource: 'tab',
                     chromeMediaSourceId: streamId,
-                    minFrameRate: 60,
-                    maxFrameRate: 60,
+                    minFrameRate: recordFps,
+                    maxFrameRate: recordFps,
                     // By passing the EXACT dimensions of the inner space (or up to standard 1080p width at same aspect ratio), 
                     // tabCapture yields pure unpadded video, making our percentage ratio coordinate math 100% accurate.
                     minWidth: cachedTargetWidth,
@@ -103,8 +105,8 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
             return;
         }
 
-        log('Step 4: Creating canvas stream at 60fps...');
-        const canvasStream = captureCanvas.captureStream(60);
+        log(`Step 4: Creating canvas stream at ${recordFps}fps...`);
+        const canvasStream = captureCanvas.captureStream(recordFps);
 
         log('Step 5: Setting up mediabunny Output...');
         mediaOutput = new Output({
@@ -160,6 +162,7 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
         // Notify background script that recording ACTUALLY started, so it can start video playback
         if (sendResponse) sendResponse({ status: 'ok' });
 
+        // Duration is already precisely computed from frame counts (if available) by the background script
         setTimeout(() => {
             log('Auto-stop timer fired. isRecording:', isRecording);
             if (isRecording) {
@@ -247,8 +250,9 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
 
             log('Canvas output size set to:', captureCanvas.width, 'x', captureCanvas.height);
 
-            drawIntervalId = window.setInterval(drawFrame, 16); // ~60fps
-            log('Draw loop started with setInterval(16ms)');
+            const drawInterval = recordFps >= 60 ? 16 : 33; // 16ms ≈ 60fps, 33ms ≈ 30fps
+            drawIntervalId = window.setInterval(drawFrame, drawInterval);
+            log(`Draw loop started with setInterval(${drawInterval}ms) for ${recordFps}fps`);
 
             resolve();
         };
@@ -284,6 +288,7 @@ function drawFrame() {
             // Fallback: draw whole screen
             ctx.drawImage(videoElement, 0, 0, captureCanvas.width, captureCanvas.height);
         }
+
     }
 }
 

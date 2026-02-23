@@ -1,23 +1,71 @@
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { theme } from "../common/theme";
 
 function ClipPanel() {
     const [startSeconds, setStartSeconds] = useState<number | null>(null);
     const [endSeconds, setEndSeconds] = useState<number | null>(null);
+    const [startFrame, setStartFrame] = useState<number | null>(null);
+    const [endFrame, setEndFrame] = useState<number | null>(null);
     const [video, setVideo] = useState<HTMLVideoElement | null>(null);
     const [captureStatus, setCaptureStatus] = useState<string>('');
+    const [currentFrame, setCurrentFrame] = useState<number>(0);
+    const [fps, setFps] = useState<number>(0);
+    const [force30fps, setForce30fps] = useState<boolean>(false);
+    const [isEnabled, setIsEnabled] = useState<boolean>(true);
+    const [isCapturing, setIsCapturing] = useState<boolean>(false);
+
+    // Refs for requestVideoFrameCallback tracking
+    const prevTimestampRef = useRef<number>(0);
+    const fpsAccRef = useRef<number[]>([]);
+    const rafIdRef = useRef<number | null>(null);
 
     useEffect(() => {
         const v = document.querySelector('video') as HTMLVideoElement;
         setVideo(v);
-        chrome.storage.local.set({ clipStart: null, clipEnd: null });
+        chrome.storage.local.get(['force30fps', 'extensionEnabled'], (r) => {
+            if (r.force30fps) setForce30fps(true);
+            setIsEnabled(r.extensionEnabled !== false);
+        });
+
+        const storageListener = (changes: { [key: string]: chrome.storage.StorageChange }) => {
+            if (changes.extensionEnabled) {
+                setIsEnabled(changes.extensionEnabled.newValue !== false);
+            }
+        };
+        chrome.storage.onChanged.addListener(storageListener);
+
+        if (v && 'requestVideoFrameCallback' in v) {
+            const onFrame = (_now: DOMHighResTimeStamp, metadata: VideoFrameCallbackMetadata) => {
+
+                // Estimate FPS from mediaTime delta (smoothed over last 30 callbacks)
+                if (prevTimestampRef.current > 0) {
+                    const delta = metadata.mediaTime - prevTimestampRef.current;
+                    if (delta > 0) {
+                        const instantFps = 1 / delta;
+                        const acc = fpsAccRef.current;
+                        acc.push(instantFps);
+                        if (acc.length > 30) acc.shift();
+                        const avgFps = acc.reduce((a, b) => a + b, 0) / acc.length;
+                        // Snap to common FPS values
+                        const snapped = snapFps(avgFps);
+                        setFps(snapped);
+                        // Compute current frame from mediaTime * detected fps
+                        setCurrentFrame(Math.round(metadata.mediaTime * snapped));
+                    }
+                }
+                prevTimestampRef.current = metadata.mediaTime;
+
+                rafIdRef.current = v.requestVideoFrameCallback(onFrame);
+            };
+            rafIdRef.current = v.requestVideoFrameCallback(onFrame);
+        }
 
         const handleExtMessage = (message: any, _sender: any, sendResponse: any) => {
             if (message.action === 'prepareCapture') {
                 const start = message.startSeconds ?? startSeconds;
                 const rect = prepareVideoForCapture(start);
 
-                // Show a brief countdown status
                 setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
                 setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
 
@@ -34,6 +82,10 @@ function ClipPanel() {
         chrome.runtime.onMessage.addListener(handleExtMessage);
         return () => {
             chrome.runtime.onMessage.removeListener(handleExtMessage);
+            chrome.storage.onChanged.removeListener(storageListener);
+            if (rafIdRef.current !== null && v && 'cancelVideoFrameCallback' in v) {
+                (v as any).cancelVideoFrameCallback(rafIdRef.current);
+            }
         };
     }, []);
 
@@ -47,71 +99,168 @@ function ClipPanel() {
     const handleSetStart = () => {
         if (video) {
             const t = video.currentTime;
+            const f = fps > 0 ? Math.round(t * fps) : null;
             setStartSeconds(t);
-            chrome.storage.local.set({ clipStart: t });
+            setStartFrame(f);
+            chrome.storage.local.set({ clipStart: t, clipStartFrame: f, clipFps: fps || null });
         }
     };
 
     const handleSetEnd = () => {
         if (video) {
             const t = video.currentTime;
+            const f = fps > 0 ? Math.round(t * fps) : null;
             setEndSeconds(t);
-            chrome.storage.local.set({ clipEnd: t });
+            setEndFrame(f);
+            chrome.storage.local.set({ clipEnd: t, clipEndFrame: f, clipFps: fps || null });
         }
     };
 
     const diff = (startSeconds !== null && endSeconds !== null) ? endSeconds - startSeconds : null;
+    const frameDiff = (startFrame !== null && endFrame !== null) ? endFrame - startFrame : null;
     const isValid = diff !== null && diff > 0 && diff <= 30;
+
+    if (!isEnabled) return null;
 
     return (
         <div style={{
-            backgroundColor: '#212121', border: '1px solid #3d3d3d', borderRadius: '12px',
-            padding: '12px 16px', marginBottom: '16px', marginTop: '8px', color: '#fff',
-            fontFamily: '"Roboto", Arial, sans-serif', display: 'flex', flexDirection: 'column', gap: '8px'
+            ...theme.styles.glass as any,
+            padding: '16px 20px',
+            marginBottom: '16px',
+            marginTop: '12px',
+            color: theme.colors.text,
+            fontFamily: '"Noto Sans JP", "Roboto", Arial, sans-serif',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.37)',
+            position: 'relative',
+            overflow: 'hidden'
         }}>
-            <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#f1f1f1' }}>🎬 Clip this Video (max 30s)</div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#2a2a2a', padding: '6px 12px', borderRadius: '8px' }}>
-                    <button onClick={handleSetStart} style={{ background: 'transparent', border: '1px solid #3ea6ff', color: '#3ea6ff', borderRadius: '18px', padding: '6px 14px', cursor: 'pointer', fontWeight: 'bold' }}>Set Start</button>
-                    <span style={{ fontSize: '1rem', fontWeight: 500, minWidth: '48px', textAlign: 'center' }}>{formatTime(startSeconds)}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ fontSize: '1.8rem', fontWeight: 800, letterSpacing: '-0.02em', color: '#fff' }}>
+                    🎬 YouTube Clip Capturer
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#2a2a2a', padding: '6px 12px', borderRadius: '8px' }}>
-                    <button onClick={handleSetEnd} style={{ background: 'transparent', border: '1px solid #3ea6ff', color: '#3ea6ff', borderRadius: '18px', padding: '6px 14px', cursor: 'pointer', fontWeight: 'bold' }}>Set End</button>
-                    <span style={{ fontSize: '1rem', fontWeight: 500, minWidth: '48px', textAlign: 'center' }}>{formatTime(endSeconds)}</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#2a2a2a', padding: '6px 12px', borderRadius: '8px' }}>
-                    <span style={{ fontSize: '0.9rem', color: diff === null ? '#aaa' : (diff <= 0 || diff > 30) ? '#ff4a4a' : '#aaa' }}>
-                        {diff === null ? '--' : diff <= 0 ? 'Invalid' : diff > 30 ? 'Too long!' : `${diff.toFixed(1)}s`}
-                    </span>
-                </div>
-
-                <div style={{
-                    marginLeft: 'auto',
-                    background: isValid ? '#ff0000' : '#444',
-                    color: isValid ? '#fff' : '#777',
-                    borderRadius: '18px',
-                    padding: '8px 18px',
-                    fontWeight: 'bold',
-                    fontSize: '0.9rem',
-                }}>
-                    {isValid ? '👆 Click extension icon to capture' : '⏺ Set Start & End first'}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                    <label style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        cursor: 'pointer',
+                        fontSize: '1.1rem',
+                        color: force30fps ? theme.colors.primary : theme.colors.textSecondary,
+                        fontWeight: '700'
+                    }}>
+                        <input type="checkbox" checked={force30fps} onChange={(e) => {
+                            const v = (e.target as HTMLInputElement).checked;
+                            setForce30fps(v);
+                            chrome.storage.local.set({ force30fps: v });
+                        }} style={{ accentColor: theme.colors.primary, width: '22px', height: '22px' }} />
+                        Force 30fps
+                    </label>
+                    {fps > 0 && (
+                        <div style={{
+                            fontSize: '1rem',
+                            color: theme.colors.textSecondary,
+                            fontFamily: 'monospace',
+                            background: 'rgba(0,0,0,0.3)',
+                            padding: '6px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(255,255,255,0.1)'
+                        }}>
+                            {fps}fps ▸ F:{currentFrame}
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {captureStatus ? (
-                <div style={{ fontSize: '0.9rem', color: captureStatus.includes('Recording') ? '#ff4a4a' : '#3ea6ff', textAlign: 'right', paddingTop: '4px', fontWeight: 'bold' }}>
-                    {captureStatus}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', background: 'rgba(255,255,255,0.05)', padding: '10px 18px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                    <button
+                        onClick={handleSetStart}
+                        style={{
+                            ...theme.styles.button as any,
+                            background: 'transparent',
+                            border: `2px solid ${theme.colors.primary}`,
+                            color: theme.colors.primary,
+                            padding: '10px 18px',
+                            fontSize: '1.2rem',
+                            fontWeight: '800'
+                        }}
+                    >
+                        Set Start
+                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '100px' }}>
+                        <span style={{ fontSize: '2rem', fontWeight: 900, fontFamily: 'monospace' }}>{formatTime(startSeconds)}</span>
+                        {startFrame !== null && <span style={{ fontSize: '1.1rem', color: theme.colors.primary, fontFamily: 'monospace', fontWeight: '700' }}>F:{startFrame}</span>}
+                    </div>
                 </div>
-            ) : (
-                <div style={{ fontSize: '0.85rem', color: '#ffcc00', textAlign: 'right', paddingTop: '2px' }}>
-                    ⚠️ マウスを外してYouTubeのUIが消えてから録画アイコンを押してください。録画中はスクロール・画面サイズ変更 厳禁！
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', background: 'rgba(255,255,255,0.05)', padding: '10px 18px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)' }}>
+                    <button
+                        onClick={handleSetEnd}
+                        style={{
+                            ...theme.styles.button as any,
+                            background: 'transparent',
+                            border: `2px solid ${theme.colors.primary}`,
+                            color: theme.colors.primary,
+                            padding: '10px 18px',
+                            fontSize: '1.2rem',
+                            fontWeight: '800'
+                        }}
+                    >
+                        Set End
+                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '100px' }}>
+                        <span style={{ fontSize: '2rem', fontWeight: 900, fontFamily: 'monospace' }}>{formatTime(endSeconds)}</span>
+                        {endFrame !== null && <span style={{ fontSize: '1.1rem', color: theme.colors.primary, fontFamily: 'monospace', fontWeight: '700' }}>F:{endFrame}</span>}
+                    </div>
                 </div>
-            )}
-        </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '2px', padding: '0 12px', marginLeft: 'auto' }}>
+                    <span style={{
+                        fontSize: '1.8rem',
+                        fontWeight: '900',
+                        color: diff === null ? theme.colors.textSecondary : (diff <= 0 || diff > 30) ? theme.colors.accent : theme.colors.success
+                    }}>
+                        {diff === null ? 'Select range' : diff <= 0 ? 'Invalid' : diff > 30 ? 'Too long!' : `${diff.toFixed(2)}s`}
+                    </span>
+                    {frameDiff !== null && frameDiff > 0 && (
+                        <span style={{ fontSize: '1.3rem', color: theme.colors.textSecondary, fontFamily: 'monospace', fontWeight: '700' }}>{frameDiff} frames</span>
+                    )}
+                </div>
+            </div>
+
+            {
+                captureStatus ? (
+                    <div style={{
+                        fontSize: '1.2rem',
+                        color: captureStatus.includes('Recording') || captureStatus.includes('Error') ? theme.colors.accent : theme.colors.primary,
+                        textAlign: 'center',
+                        padding: '12px',
+                        background: 'rgba(0,0,0,0.3)',
+                        borderRadius: '12px',
+                        fontWeight: '800',
+                        border: `2px solid ${captureStatus.includes('Recording') || captureStatus.includes('Error') ? theme.colors.accent : theme.colors.primary}44`
+                    }}>
+                        {captureStatus}
+                    </div>
+                ) : null
+            }
+        </div >
     );
+}
+
+/** Snap a raw FPS estimate to a common video frame rate */
+function snapFps(raw: number): number {
+    const common = [24, 25, 30, 48, 50, 60];
+    let best = common[0];
+    let bestDist = Math.abs(raw - best);
+    for (const c of common) {
+        const d = Math.abs(raw - c);
+        if (d < bestDist) { best = c; bestDist = d; }
+    }
+    return bestDist < 3 ? best : Math.round(raw);
 }
 
 function prepareVideoForCapture(startSeconds: number) {
