@@ -16,6 +16,16 @@ const ASPECT_RATIOS = [
     { label: '4:3 (Classic)', value: 4 / 3 },
 ];
 
+const LATENCY_MODES = [
+    { label: 'Realtime', value: 'realtime' },
+    { label: 'Quality', value: 'quality' },
+];
+
+const HW_ACCEL_MODES = [
+    { label: 'GPU (Hard)', value: 'prefer-hardware' },
+    { label: 'CPU (Soft)', value: 'prefer-software' },
+    { label: 'Auto', value: 'no-preference' },
+];
 
 function ClipPanel() {
     const [startSeconds, setStartSeconds] = useState<number | null>(null);
@@ -33,10 +43,16 @@ function ClipPanel() {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [quality, setQuality] = useState<string>('pristine');
     const [isQualityDropdownOpen, setIsQualityDropdownOpen] = useState(false);
+    const [latencyMode, setLatencyMode] = useState<string>('realtime');
+    const [isLatencyDropdownOpen, setIsLatencyDropdownOpen] = useState(false);
+    const [hwAccel, setHwAccel] = useState<string>('prefer-hardware');
+    const [isHwAccelDropdownOpen, setIsHwAccelDropdownOpen] = useState(false);
 
     // Refs for requestVideoFrameCallback tracking
     const aspectRatioRef = useRef<number | null>(null);
     const qualityRef = useRef<string>('pristine');
+    const latencyRef = useRef<string>('realtime');
+    const hwAccelRef = useRef<string>('prefer-hardware');
     const prevTimestampRef = useRef<number>(0);
     const fpsAccRef = useRef<number[]>([]);
     const rafIdRef = useRef<number | null>(null);
@@ -44,12 +60,20 @@ function ClipPanel() {
     useEffect(() => {
         const v = document.querySelector('video') as HTMLVideoElement;
         setVideo(v);
-        chrome.storage.local.get(['force30fps', 'extensionEnabled', 'captureQuality'], (r: { [key: string]: any }) => {
+        chrome.storage.local.get(['force30fps', 'extensionEnabled', 'captureQuality', 'captureLatency', 'captureHwAccel'], (r: { [key: string]: any }) => {
             if (r.force30fps) setForce30fps(true);
             setIsEnabled(r.extensionEnabled !== false);
             if (r.captureQuality) {
                 setQuality(r.captureQuality);
                 qualityRef.current = r.captureQuality;
+            }
+            if (r.captureLatency) {
+                setLatencyMode(r.captureLatency);
+                latencyRef.current = r.captureLatency;
+            }
+            if (r.captureHwAccel) {
+                setHwAccel(r.captureHwAccel);
+                hwAccelRef.current = r.captureHwAccel;
             }
         });
 
@@ -94,7 +118,13 @@ function ClipPanel() {
                 setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
                 setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
 
-                if (sendResponse) sendResponse({ status: 'ok', rect, quality: qualityRef.current });
+                if (sendResponse) sendResponse({
+                    status: 'ok',
+                    rect,
+                    quality: qualityRef.current,
+                    latencyMode: latencyRef.current,
+                    hwAccel: hwAccelRef.current
+                });
             } else if (message.action === 'restoreCapture') {
                 const style = document.getElementById('yt-clip-hide-ui');
                 if (style) style.remove();
@@ -293,6 +323,142 @@ function ClipPanel() {
                                         }}
                                         onMouseEnter={e => { if (option.value !== quality) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
                                         onMouseLeave={e => { if (option.value !== quality) e.currentTarget.style.background = 'transparent' }}
+                                    >
+                                        {option.label}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={{ position: 'relative' }}>
+                        <div
+                            onClick={() => setIsLatencyDropdownOpen(!isLatencyDropdownOpen)}
+                            style={{
+                                background: 'rgba(255,255,255,0.05)',
+                                color: theme.colors.text,
+                                border: '1px solid rgba(255,255,255,0.2)',
+                                borderRadius: '8px',
+                                padding: '8px 16px',
+                                fontSize: '1rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                minWidth: '110px',
+                                justifyContent: 'space-between',
+                                transition: 'all 0.2s',
+                            }}
+                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.05)')}
+                        >
+                            <span>{LATENCY_MODES.find(r => r.value === latencyMode)?.label}</span>
+                            <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>▼</span>
+                        </div>
+                        {isLatencyDropdownOpen && (
+                            <div style={{
+                                position: 'absolute',
+                                top: '100%',
+                                right: 0,
+                                marginTop: '4px',
+                                background: '#1c1c1e',
+                                border: '1px solid rgba(255,255,255,0.1)',
+                                borderRadius: '8px',
+                                overflow: 'hidden',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                minWidth: '100%',
+                                zIndex: 100,
+                                boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
+                            }}>
+                                {LATENCY_MODES.map((option: { label: string, value: string }) => (
+                                    <div
+                                        key={option.value}
+                                        onClick={() => {
+                                            setLatencyMode(option.value);
+                                            latencyRef.current = option.value;
+                                            chrome.storage.local.set({ captureLatency: option.value });
+                                            setIsLatencyDropdownOpen(false);
+                                        }}
+                                        style={{
+                                            padding: '8px 16px',
+                                            cursor: 'pointer',
+                                            color: option.value === latencyMode ? theme.colors.primary : theme.colors.text,
+                                            background: option.value === latencyMode ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
+                                            transition: 'background 0.2s',
+                                            whiteSpace: 'nowrap',
+                                            fontWeight: option.value === latencyMode ? 'bold' : 'normal',
+                                        }}
+                                        onMouseEnter={e => { if (option.value !== latencyMode) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
+                                        onMouseLeave={e => { if (option.value !== latencyMode) e.currentTarget.style.background = 'transparent' }}
+                                    >
+                                        {option.label}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={{ position: 'relative' }}>
+                        <div
+                            onClick={() => setIsHwAccelDropdownOpen(!isHwAccelDropdownOpen)}
+                            style={{
+                                background: 'rgba(255,255,255,0.05)',
+                                color: theme.colors.text,
+                                border: '1px solid rgba(255,255,255,0.2)',
+                                borderRadius: '8px',
+                                padding: '8px 16px',
+                                fontSize: '1rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                minWidth: '130px',
+                                justifyContent: 'space-between',
+                                transition: 'all 0.2s',
+                            }}
+                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
+                            onMouseLeave={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.05)')}
+                        >
+                            <span>{HW_ACCEL_MODES.find(r => r.value === hwAccel)?.label}</span>
+                            <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>▼</span>
+                        </div>
+                        {isHwAccelDropdownOpen && (
+                            <div style={{
+                                position: 'absolute',
+                                top: '100%',
+                                right: 0,
+                                marginTop: '4px',
+                                background: '#1c1c1e',
+                                border: '1px solid rgba(255,255,255,0.1)',
+                                borderRadius: '8px',
+                                overflow: 'hidden',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                minWidth: '100%',
+                                zIndex: 100,
+                                boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.5)',
+                            }}>
+                                {HW_ACCEL_MODES.map((option: { label: string, value: string }) => (
+                                    <div
+                                        key={option.value}
+                                        onClick={() => {
+                                            setHwAccel(option.value);
+                                            hwAccelRef.current = option.value;
+                                            chrome.storage.local.set({ captureHwAccel: option.value });
+                                            setIsHwAccelDropdownOpen(false);
+                                        }}
+                                        style={{
+                                            padding: '8px 16px',
+                                            cursor: 'pointer',
+                                            color: option.value === hwAccel ? theme.colors.primary : theme.colors.text,
+                                            background: option.value === hwAccel ? 'rgba(62, 166, 255, 0.1)' : 'transparent',
+                                            transition: 'background 0.2s',
+                                            whiteSpace: 'nowrap',
+                                            fontWeight: option.value === hwAccel ? 'bold' : 'normal',
+                                        }}
+                                        onMouseEnter={e => { if (option.value !== hwAccel) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
+                                        onMouseLeave={e => { if (option.value !== hwAccel) e.currentTarget.style.background = 'transparent' }}
                                     >
                                         {option.label}
                                     </div>

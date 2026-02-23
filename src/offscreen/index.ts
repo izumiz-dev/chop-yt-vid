@@ -30,6 +30,8 @@ let drawIntervalId: number | null = null;
 let isRecording = false;
 let recordFps = 60;
 let currentQuality = 'pristine';
+let currentLatencyMode: any = 'realtime';
+let currentHwAccel: any = 'prefer-hardware';
 
 // Will store relative ratios from Content Script
 let cropRectRatios: any = null;
@@ -57,7 +59,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === 'startOffscreenRecording' && message.streamId) {
         recordFps = message.force30fps ? 30 : 60;
         currentQuality = message.quality || 'pristine';
-        log('Will start recording, streamId length:', message.streamId.length, 'duration:', message.duration, 'fps:', recordFps, 'quality:', currentQuality);
+        currentLatencyMode = message.latencyMode || 'realtime';
+        currentHwAccel = message.hwAccel || 'prefer-hardware';
+        log('Will start recording, streamId length:', message.streamId.length, 'duration:', message.duration, 'fps:', recordFps, 'quality:', currentQuality, 'latency:', currentLatencyMode, 'hwAccel:', currentHwAccel);
         startRecording(message.streamId, message.duration, sendResponse);
         return true;
     }
@@ -125,8 +129,8 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
             mediaVideoSource = new MediaStreamVideoTrackSource(videoTracks[0], {
                 codec: 'avc',
                 bitrate: videoBitrate,
-                latencyMode: 'realtime',
-                hardwareAcceleration: 'prefer-hardware',
+                latencyMode: currentLatencyMode,
+                hardwareAcceleration: currentHwAccel,
                 bitrateMode: 'variable'
             });
             mediaOutput.addVideoTrack(mediaVideoSource);
