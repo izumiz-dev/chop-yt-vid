@@ -5,5 +5,11 @@ import manifest from "./manifest.json";
 
 export default defineConfig({
     plugins: [preact(), crx({ manifest })],
-    // CRXJS automatically handles inputs from manifest.json
+    build: {
+        rollupOptions: {
+            input: {
+                offscreen: "src/offscreen/index.html",
+            }
+        }
+    }
 });
