@@ -107,3 +107,6 @@ dist-ssr/
 # OS Files
 .DS_Store
 Thumbs.db
+
+# Serena
+.serena/

@@ -1,15 +1,9 @@
 import { defineConfig } from "vite";
 import preact from "@preact/preset-vite";
 import { crx } from "@crxjs/vite-plugin";
-import manifest from "./src/manifest.json";
+import manifest from "./manifest.json";
 
 export default defineConfig({
     plugins: [preact(), crx({ manifest })],
-    build: {
-        rollupOptions: {
-            input: {
-                offscreen: "src/offscreen/index.html",
-            }
-        }
-    }
+    // CRXJS automatically handles inputs from manifest.json
 });
