@@ -29,6 +29,8 @@ let videoElement: HTMLVideoElement | null = null;
 let drawIntervalId: number | null = null;
 let isRecording = false;
 let recordFps = 60;
+let drawCount = 0;
+let lastLogTime = 0;
 let currentScale = 1.0;
 let currentVideoBitrate = 30000000;
 let currentLatencyMode: any = 'realtime';
@@ -124,10 +126,12 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
 
         const videoTracks = canvasStream.getVideoTracks();
         if (videoTracks.length > 0) {
+            // Windows specific: 'quality' latency mode is often more stable for AVC encoders.
+            // Also, we must handle frame rate explicitly.
             mediaVideoSource = new MediaStreamVideoTrackSource(videoTracks[0], {
                 codec: 'avc',
                 bitrate: currentVideoBitrate,
-                latencyMode: currentLatencyMode,
+                latencyMode: 'quality', // Force quality mode for better stability on Windows
                 hardwareAcceleration: currentHwAccel,
                 bitrateMode: 'variable'
             });
@@ -190,25 +194,37 @@ async function startRecording(streamId: string, durationMs: number, sendResponse
 
 async function stopBunnyRecording(rawStream: MediaStream) {
     if (!isRecording) return;
+    log('Stopping recording process...');
+    
+    // 1. Stop the drawing loop first
     isRecording = false;
-    log('Stopping mediabunny sources...');
 
     try {
+        // 2. Close media sources to stop feeding data
+        log('Closing media sources...');
         mediaVideoSource?.close();
         mediaAudioSource?.close();
+
+        // Give a small buffer for the encoder to process remaining chunks
+        await new Promise(r => setTimeout(r, 100));
 
         if (audioResampleCtx) {
             await audioResampleCtx.close();
             audioResampleCtx = null;
         }
 
-        log('Finalizing output...');
-        await mediaOutput?.finalize();
-        log('Finalized output');
+        // 3. Finalize the MP4 container
+        log('Finalizing MP4 output...');
+        if (mediaOutput) {
+            await mediaOutput.finalize();
+            log('MP4 Finalized successfully');
+            saveBlob();
+        } else {
+            logError('MediaOutput was null during finalization');
+        }
 
-        saveBlob();
     } catch (e: any) {
-        logError('Error finalizing mediabunny:', e?.message || e);
+        logError('Error during stop/finalize:', e?.message || e);
     } finally {
         cleanup(rawStream);
         notifyFinished();
@@ -227,8 +243,17 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
         videoElement = document.createElement('video');
         videoElement.muted = true;
         videoElement.srcObject = rawStream;
+        
+        // CRUCIAL: Append to DOM to prevent Chrome from suspending video decode in offscreen
+        videoElement.style.position = 'absolute';
+        videoElement.style.top = '0';
+        videoElement.style.left = '0';
+        videoElement.style.width = '1px';
+        videoElement.style.height = '1px';
+        videoElement.style.opacity = '0.01';
+        videoElement.style.pointerEvents = 'none';
+        document.body.appendChild(videoElement);
 
-        // Wait for metadata to load so we know the ACTUAl width/height of the tabCapture stream
         videoElement.onloadedmetadata = () => {
             log('Internal video element playing. Stream Res:', videoElement!.videoWidth, 'x', videoElement!.videoHeight);
 
@@ -241,47 +266,27 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
 
             const scale = currentScale;
 
-            // Using the actual stream resolution, compute exactly how many pixels the cropped region is
             if (cropRectRatios && cropRectRatios.widthRatio && cropRectRatios.heightRatio) {
                 const streamW = videoElement!.videoWidth;
                 const streamH = videoElement!.videoHeight;
 
-                // If stream resolution matches crop completely, just use that.
-                // Otherwise calculate cropped dimension precisely:
                 const croppedWidth = streamW * cropRectRatios.widthRatio * scale;
                 const croppedHeight = streamH * cropRectRatios.heightRatio * scale;
 
-                // To maintain crispness, set output canvas size exactly to cropped shape.
-                // WE MUST FORCE EXACT EVEN NUMBERS for H.264 (avc) using bitwise AND `& ~1`
-                captureCanvas.width = (Math.round(croppedWidth) || 1920) & ~1;
-                captureCanvas.height = (Math.round(croppedHeight) || 1080) & ~1;
+                captureCanvas.width = Math.max(16, (Math.round(croppedWidth) || 1920) >> 4 << 4);
+                captureCanvas.height = Math.max(16, (Math.round(croppedHeight) || 1080) >> 4 << 4);
             } else {
-                // Fallback
-                captureCanvas.width = (1920 * scale) & ~1;
-                captureCanvas.height = (1080 * scale) & ~1;
+                captureCanvas.width = (1920 * scale) >> 4 << 4;
+                captureCanvas.height = (1080 * scale) >> 4 << 4;
             }
 
             log('Canvas output size set to:', captureCanvas.width, 'x', captureCanvas.height);
 
-            // Use requestVideoFrameCallback for high-precision, low-CPU rendering synchronized with the video source
-            if ('requestVideoFrameCallback' in videoElement!) {
-                const onFrame = () => {
-                    if (!isRecording) return;
-                    drawFrame();
-                    videoElement!.requestVideoFrameCallback(onFrame);
-                };
-                videoElement!.requestVideoFrameCallback(onFrame);
-                log('Draw loop started with requestVideoFrameCallback (V-Sync)');
-            } else {
-                // Fallback to requestAnimationFrame if RVFC is not supported
-                const onFrame = () => {
-                    if (!isRecording) return;
-                    drawFrame();
-                    requestAnimationFrame(onFrame);
-                };
-                requestAnimationFrame(onFrame);
-                log('Draw loop started with requestAnimationFrame (RAF)');
-            }
+            // Use setInterval instead of RAF/RVFC for offscreen recording.
+            // RAF is often throttled or suspended in offscreen/background tabs on Windows.
+            const frameTime = Math.floor(1000 / recordFps);
+            drawIntervalId = window.setInterval(drawFrame, frameTime);
+            log(`Draw loop started with setInterval(${frameTime}ms) for ${recordFps}fps`);
 
             resolve();
         };
@@ -291,13 +296,21 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
 }
 
 function drawFrame() {
-    if (!isRecording || !videoElement || !ctx || !captureCanvas) return;
+    if (!videoElement || !ctx || !captureCanvas) return;
 
     if (videoElement.readyState >= videoElement.HAVE_CURRENT_DATA) {
         const streamW = videoElement.videoWidth;
         const streamH = videoElement.videoHeight;
 
         if (streamW === 0 || streamH === 0) return;
+
+        // Debug logging (approx every 1s)
+        drawCount++;
+        const now = Date.now();
+        if (now - lastLogTime > 1000) {
+            log(`[DEBUG] drawFrame active. Count: ${drawCount}, Stream: ${streamW}x${streamH}, Canvas: ${captureCanvas.width}x${captureCanvas.height}, isRecording: ${isRecording}`);
+            lastLogTime = now;
+        }
 
         // If we have crop coordinates from the content script:
         if (cropRectRatios) {
