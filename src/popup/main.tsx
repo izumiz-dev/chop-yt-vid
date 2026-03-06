@@ -14,7 +14,7 @@ function App() {
     const [capturing, setCapturing] = useState<boolean>(false);
     const [status, setStatus] = useState<string>('');
     const [captureScale, setCaptureScale] = useState<number>(1.0);
-    const [captureBitrate, setCaptureBitrate] = useState<number>(30000000);
+    const [captureBitrate, setCaptureBitrate] = useState<number>(10000000);
     const [latencyMode, setLatencyMode] = useState<string>('realtime');
     const [hwAccel, setHwAccel] = useState<string>('prefer-hardware');
     const [aspectRatio, setAspectRatio] = useState<number | null>(null);

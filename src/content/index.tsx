@@ -19,7 +19,7 @@ function ClipPanel() {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [captureScale, setCaptureScale] = useState<number>(1.0);
     const [isScaleDropdownOpen, setIsScaleDropdownOpen] = useState(false);
-    const [captureBitrate, setCaptureBitrate] = useState<number>(30000000);
+    const [captureBitrate, setCaptureBitrate] = useState<number>(10000000);
     const [isBitrateDropdownOpen, setIsBitrateDropdownOpen] = useState(false);
     const [latencyMode, setLatencyMode] = useState<string>('realtime');
     const [isLatencyDropdownOpen, setIsLatencyDropdownOpen] = useState(false);
@@ -29,7 +29,7 @@ function ClipPanel() {
     // Refs for requestVideoFrameCallback tracking
     const aspectRatioRef = useRef<number | null>(null);
     const scaleRef = useRef<number>(1.0);
-    const bitrateRef = useRef<number>(30000000);
+    const bitrateRef = useRef<number>(10000000);
     const latencyRef = useRef<string>('realtime');
     const hwAccelRef = useRef<string>('prefer-hardware');
     const prevTimestampRef = useRef<number>(0);
