@@ -263,9 +263,25 @@ function setupCanvasCropping(rawStream: MediaStream): Promise<void> {
 
             log('Canvas output size set to:', captureCanvas.width, 'x', captureCanvas.height);
 
-            const drawInterval = recordFps >= 60 ? 16 : 33; // 16ms ≈ 60fps, 33ms ≈ 30fps
-            drawIntervalId = window.setInterval(drawFrame, drawInterval);
-            log(`Draw loop started with setInterval(${drawInterval}ms) for ${recordFps}fps`);
+            // Use requestVideoFrameCallback for high-precision, low-CPU rendering synchronized with the video source
+            if ('requestVideoFrameCallback' in videoElement!) {
+                const onFrame = () => {
+                    if (!isRecording) return;
+                    drawFrame();
+                    videoElement!.requestVideoFrameCallback(onFrame);
+                };
+                videoElement!.requestVideoFrameCallback(onFrame);
+                log('Draw loop started with requestVideoFrameCallback (V-Sync)');
+            } else {
+                // Fallback to requestAnimationFrame if RVFC is not supported
+                const onFrame = () => {
+                    if (!isRecording) return;
+                    drawFrame();
+                    requestAnimationFrame(onFrame);
+                };
+                requestAnimationFrame(onFrame);
+                log('Draw loop started with requestAnimationFrame (RAF)');
+            }
 
             resolve();
         };
@@ -336,10 +352,6 @@ function saveBlob() {
 
 function cleanup(rawStream: MediaStream) {
     log('Cleaning up');
-    if (drawIntervalId !== null) {
-        clearInterval(drawIntervalId);
-        drawIntervalId = null;
-    }
     if (videoElement) {
         videoElement.pause();
         videoElement.srcObject = null;
