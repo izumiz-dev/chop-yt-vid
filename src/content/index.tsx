@@ -19,7 +19,7 @@ function ClipPanel() {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [captureScale, setCaptureScale] = useState<number>(1.0);
     const [isScaleDropdownOpen, setIsScaleDropdownOpen] = useState(false);
-    const [captureBitrate, setCaptureBitrate] = useState<number>(10000000);
+    const [captureBitrate, setCaptureBitrate] = useState<number>(15000000);
     const [isBitrateDropdownOpen, setIsBitrateDropdownOpen] = useState(false);
     const [latencyMode, setLatencyMode] = useState<string>('realtime');
     const [isLatencyDropdownOpen, setIsLatencyDropdownOpen] = useState(false);
@@ -29,7 +29,7 @@ function ClipPanel() {
     // Refs for requestVideoFrameCallback tracking
     const aspectRatioRef = useRef<number | null>(null);
     const scaleRef = useRef<number>(1.0);
-    const bitrateRef = useRef<number>(10000000);
+    const bitrateRef = useRef<number>(15000000);
     const latencyRef = useRef<string>('realtime');
     const hwAccelRef = useRef<string>('prefer-hardware');
     const prevTimestampRef = useRef<number>(0);
@@ -783,14 +783,29 @@ function prepareVideoForCapture(startSeconds: number, targetAspectRatio: number 
     };
 }
 
+// Global state to track extension enabled status
+let isExtensionEnabled = true;
+let initTimeoutId: number | null = null;
+
 function initClipControls() {
-    if (document.getElementById('yt-clip-extension-container')) return;
+    const existingContainer = document.getElementById('yt-clip-extension-container');
+
+    if (!isExtensionEnabled) {
+        if (existingContainer) {
+            render(null, existingContainer);
+            existingContainer.remove();
+        }
+        return;
+    }
+
+    if (existingContainer) return;
 
     const targetContainer = document.querySelector('#below');
     const video = document.querySelector('video');
 
     if (!targetContainer || !video) {
-        setTimeout(initClipControls, 1000);
+        if (initTimeoutId) clearTimeout(initTimeoutId);
+        initTimeoutId = window.setTimeout(initClipControls, 1000);
         return;
     }
 
@@ -801,20 +816,49 @@ function initClipControls() {
     render(<ClipPanel />, container);
 }
 
+// Initialize state and kick off first check
+chrome.storage.local.get(['extensionEnabled'], (result) => {
+    isExtensionEnabled = result.extensionEnabled !== false;
+    if (location.href.includes('/watch')) {
+        if (initTimeoutId) clearTimeout(initTimeoutId);
+        initTimeoutId = window.setTimeout(initClipControls, 1000);
+    }
+});
+
+// Listen for global toggle changes
+chrome.storage.onChanged.addListener((changes) => {
+    if (changes.extensionEnabled) {
+        isExtensionEnabled = changes.extensionEnabled.newValue !== false;
+        if (isExtensionEnabled) {
+            if (initTimeoutId) clearTimeout(initTimeoutId);
+            initTimeoutId = window.setTimeout(initClipControls, 500);
+        } else {
+            const container = document.getElementById('yt-clip-extension-container');
+            if (container) {
+                render(null, container);
+                container.remove();
+            }
+        }
+    }
+});
+
 // YouTube SPA Navigation handling
 let lastUrl = location.href;
+
 new MutationObserver(() => {
     const url = location.href;
     if (url !== lastUrl) {
         lastUrl = url;
         const container = document.getElementById('yt-clip-extension-container');
-        if (container) container.remove();
+        if (container) {
+            render(null, container);
+            container.remove();
+        }
+        
+        if (initTimeoutId) clearTimeout(initTimeoutId);
+        
         if (url.includes('/watch')) {
-            setTimeout(initClipControls, 1000);
+            initTimeoutId = window.setTimeout(initClipControls, 1000);
         }
     }
 }).observe(document, { subtree: true, childList: true });
-
-if (location.href.includes('/watch')) {
-    setTimeout(initClipControls, 1000);
-}

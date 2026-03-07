@@ -5,9 +5,9 @@ export const SCALES = [
 ];
 
 export const BITRATES = [
-    { label: 'High: 30 Mbps', value: 30000000 },
+    { label: 'Ultra: 30 Mbps', value: 30000000 },
+    { label: 'High: 15 Mbps', value: 15000000 },
     { label: 'Standard: 10 Mbps', value: 10000000 },
-    { label: 'Medium: 8 Mbps', value: 8000000 },
     { label: 'Lite: 5 Mbps', value: 5000000 },
 ];
 

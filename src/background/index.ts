@@ -229,7 +229,7 @@ async function setupOffscreenDocument(path: string) {
 
     await chrome.offscreen.createDocument({
         url: path,
-        reasons: [chrome.offscreen.Reason.USER_MEDIA],
+        reasons: [chrome.offscreen.Reason.USER_MEDIA, chrome.offscreen.Reason.DISPLAY_MEDIA],
         justification: 'Recording tab capturing via MediaStream API requires DOM.'
     });
 }

@@ -14,7 +14,7 @@ function App() {
     const [capturing, setCapturing] = useState<boolean>(false);
     const [status, setStatus] = useState<string>('');
     const [captureScale, setCaptureScale] = useState<number>(1.0);
-    const [captureBitrate, setCaptureBitrate] = useState<number>(10000000);
+    const [captureBitrate, setCaptureBitrate] = useState<number>(15000000);
     const [latencyMode, setLatencyMode] = useState<string>('realtime');
     const [hwAccel, setHwAccel] = useState<string>('prefer-hardware');
     const [aspectRatio, setAspectRatio] = useState<number | null>(null);
@@ -222,7 +222,7 @@ function App() {
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.05)', padding: '4px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.05)' }}>
                         <span style={{ color: theme.colors.textSecondary }}>Bitrate:</span><br />
-                        {BITRATES.find((r: any) => r.value === captureBitrate)?.label.replace('Video: ', '') || '30 Mbps'}
+                        {BITRATES.find((r: any) => r.value === captureBitrate)?.label.replace('Video: ', '') || '15 Mbps'}
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.05)', padding: '4px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.05)' }}>
                         <span style={{ color: theme.colors.textSecondary }}>Latency:</span><br />
