@@ -855,7 +855,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         chrome.storage.local.get([
             'captureScale', 'captureBitrate', 'captureLatency', 
             'captureHwAccel', 'captureAspectRatio'
-        ], (r) => {
+        ], (r: { [key: string]: any }) => {
             const rect = prepareVideoForCapture(start, r.captureAspectRatio ?? null);
             
             // Notify UI if it's mounted

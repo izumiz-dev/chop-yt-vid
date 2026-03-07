@@ -15,23 +15,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     if (message.action === 'youtubePlayerSeekAndPause' && sender.tab?.id) {
         const startSeconds = message.startSeconds;
+        const targetTabId = sender.tab.id;
+        console.log(TAG, `[TRACE] Initiating youtubePlayerSeekAndPause for tab ${targetTabId} at ${startSeconds}s`);
+        
         chrome.scripting.executeScript({
-            target: { tabId: sender.tab.id },
+            target: { tabId: targetTabId },
             world: "MAIN",
             func: (time: number) => {
+                console.log('[MAIN WORLD] Seek start:', time);
                 try {
                     const player = document.getElementById('movie_player') as any;
                     if (player && typeof player.seekTo === 'function') {
                         player.seekTo(time, true);
                         player.pauseVideo();
+                        console.log('[MAIN WORLD] Seek & Pause successful via Player API');
                     } else {
                         const v = document.querySelector('video');
-                        if (v) { v.currentTime = time; v.pause(); }
+                        if (v) { v.currentTime = time; v.pause(); console.log('[MAIN WORLD] Seek & Pause successful via Video Element'); }
                     }
-                } catch (e) { }
+                } catch (e: any) {
+                    console.error('[MAIN WORLD] Seek Error:', e.message);
+                }
             },
             args: [startSeconds]
-        }).catch(err => console.error(TAG, 'Script injection failed:', err));
+        }).then(() => {
+            console.log(TAG, `[TRACE] executeScript(Seek) PROMISE RESOLVED for tab ${targetTabId}`);
+        }).catch(err => {
+            console.error(TAG, `[TRACE] executeScript(Seek) FAILED for tab ${targetTabId}. Error:`, err);
+        });
         return;
     }
 
@@ -201,21 +212,30 @@ function delay(ms: number) {
 }
 
 function playYouTubeVideo(tabId: number) {
+    console.log(TAG, `[TRACE] Initiating playYouTubeVideo for tab ${tabId}`);
     chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
         func: () => {
+            console.log('[MAIN WORLD] Play start');
             try {
                 const player = document.getElementById('movie_player') as any;
                 if (player && typeof player.playVideo === 'function') {
                     player.playVideo();
+                    console.log('[MAIN WORLD] Play successful via Player API');
                 } else {
                     const v = document.querySelector('video');
-                    if (v) { v.play(); }
+                    if (v) { v.play(); console.log('[MAIN WORLD] Play successful via Video Element'); }
                 }
-            } catch (e) { }
+            } catch (e: any) {
+                console.error('[MAIN WORLD] Play Error:', e.message);
+            }
         }
-    }).catch(err => console.error(TAG, 'Script injection failed for play:', err));
+    }).then(() => {
+        console.log(TAG, `[TRACE] executeScript(Play) PROMISE RESOLVED for tab ${tabId}`);
+    }).catch(err => {
+        console.error(TAG, `[TRACE] executeScript(Play) FAILED for tab ${tabId}. Error:`, err);
+    });
 }
 
 async function setupOffscreenDocument(path: string) {

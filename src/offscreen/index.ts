@@ -42,6 +42,13 @@ let cachedTargetHeight = 1080;
 log('Offscreen document loaded');
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    // Only log and process messages explicitly intended for Offscreen
+    const relevantActions = ['startOffscreenRecording', 'setCropRect', 'stopOffscreenRecording'];
+    if (!relevantActions.includes(message.action)) {
+        // Silently ignore other messages (like startCapture or youtubePlayerSeekAndPause)
+        return;
+    }
+    
     log('Received message:', message.action);
 
     if (message.action === 'setCropRect') {
