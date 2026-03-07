@@ -118,39 +118,24 @@ function ClipPanel() {
             rafIdRef.current = v.requestVideoFrameCallback(onFrame);
         }
 
-        const handleExtMessage = (message: any, _sender: any, sendResponse: any) => {
-                if (message.action === 'prepareCapture') {
-                    const start = message.startSeconds ?? startSeconds;
-                    setIsCapturing(true);
-
-                    // We need to wait for the layout to settle after styles are applied
-                    // to get the correct coordinates.
-                    const rect = prepareVideoForCapture(start, aspectRatioRef.current);
-
-                    setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
-                    setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
-
-                    if (sendResponse) sendResponse({
-                        status: 'ok',
-                        rect,
-                        scale: scaleRef.current,
-                        videoBitrate: bitrateRef.current,
-                        latencyMode: latencyRef.current,
-                        hwAccel: hwAccelRef.current
-                    });
-                } else if (message.action === 'restoreCapture') {
-                    setIsCapturing(false);
-                const style = document.getElementById('yt-clip-hide-ui');
-                if (style) style.remove();
-
-                setCaptureStatus('✅ Capture complete! Check your downloads.');
-                setTimeout(() => setCaptureStatus(''), 5000);
-            }
+        const onCaptureStart = () => {
+            setIsCapturing(true);
+            setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
+            setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
         };
 
-        chrome.runtime.onMessage.addListener(handleExtMessage);
+        const onCaptureEnd = () => {
+            setIsCapturing(false);
+            setCaptureStatus('✅ Capture complete! Check your downloads.');
+            setTimeout(() => setCaptureStatus(''), 5000);
+        };
+
+        window.addEventListener('yt-clip-capture-start', onCaptureStart);
+        window.addEventListener('yt-clip-capture-end', onCaptureEnd);
+
         return () => {
-            chrome.runtime.onMessage.removeListener(handleExtMessage);
+            window.removeEventListener('yt-clip-capture-start', onCaptureStart);
+            window.removeEventListener('yt-clip-capture-end', onCaptureEnd);
             chrome.storage.onChanged.removeListener(storageListener);
             if (rafIdRef.current !== null && v && 'cancelVideoFrameCallback' in v) {
                 (v as any).cancelVideoFrameCallback(rafIdRef.current);
@@ -862,3 +847,35 @@ new MutationObserver(() => {
         }
     }
 }).observe(document, { subtree: true, childList: true });
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.action === 'prepareCapture') {
+        const start = message.startSeconds;
+        
+        chrome.storage.local.get([
+            'captureScale', 'captureBitrate', 'captureLatency', 
+            'captureHwAccel', 'captureAspectRatio'
+        ], (r) => {
+            const rect = prepareVideoForCapture(start, r.captureAspectRatio ?? null);
+            
+            // Notify UI if it's mounted
+            window.dispatchEvent(new CustomEvent('yt-clip-capture-start'));
+
+            sendResponse({
+                status: 'ok',
+                rect,
+                scale: r.captureScale ?? 1.0,
+                videoBitrate: r.captureBitrate ?? 15000000,
+                latencyMode: r.captureLatency ?? 'realtime',
+                hwAccel: r.captureHwAccel ?? 'prefer-hardware'
+            });
+        });
+        return true; // Keep message channel open for async response
+    } else if (message.action === 'restoreCapture') {
+        const style = document.getElementById('yt-clip-hide-ui');
+        if (style) style.remove();
+
+        window.dispatchEvent(new CustomEvent('yt-clip-capture-end'));
+        sendResponse({ status: 'ok' });
+    }
+});
