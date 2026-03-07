@@ -119,22 +119,27 @@ function ClipPanel() {
         }
 
         const handleExtMessage = (message: any, _sender: any, sendResponse: any) => {
-            if (message.action === 'prepareCapture') {
-                const start = message.startSeconds ?? startSeconds;
-                const rect = prepareVideoForCapture(start, aspectRatioRef.current);
+                if (message.action === 'prepareCapture') {
+                    const start = message.startSeconds ?? startSeconds;
+                    setIsCapturing(true);
 
-                setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
-                setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
+                    // We need to wait for the layout to settle after styles are applied
+                    // to get the correct coordinates.
+                    const rect = prepareVideoForCapture(start, aspectRatioRef.current);
 
-                if (sendResponse) sendResponse({
-                    status: 'ok',
-                    rect,
-                    scale: scaleRef.current,
-                    videoBitrate: bitrateRef.current,
-                    latencyMode: latencyRef.current,
-                    hwAccel: hwAccelRef.current
-                });
-            } else if (message.action === 'restoreCapture') {
+                    setCaptureStatus('⏳ Recording starts in 2s. Do not move mouse!');
+                    setTimeout(() => setCaptureStatus('🔴 Recording...'), 2000);
+
+                    if (sendResponse) sendResponse({
+                        status: 'ok',
+                        rect,
+                        scale: scaleRef.current,
+                        videoBitrate: bitrateRef.current,
+                        latencyMode: latencyRef.current,
+                        hwAccel: hwAccelRef.current
+                    });
+                } else if (message.action === 'restoreCapture') {
+                    setIsCapturing(false);
                 const style = document.getElementById('yt-clip-hide-ui');
                 if (style) style.remove();
 
@@ -724,9 +729,21 @@ function prepareVideoForCapture(startSeconds: number, targetAspectRatio: number 
             ytd-watch-flexy[rounded-player] #ytd-player.ytd-watch-flexy {
                 border-radius: 0 !important;
             }
+            /* Use visibility: hidden to preserve layout, preventing coordinates from shifting */
+            #masthead-container,
+            #chat-container,
+            #secondary,
+            #yt-clip-extension-container, /* Hide our own panel */
+            ytd-merch-shelf-renderer {
+                visibility: hidden !important;
+                pointer-events: none !important;
+            }
         `;
         document.head.appendChild(style);
     }
+
+    // Force scroll to top to ensure getBoundingClientRect matches absolute coordinates
+    window.scrollTo(0, 0);
 
     // 2. Fetch the actual dimensions representing exact visible pixels
     // By passing identical width/height to tabCapture video constraints later, 
