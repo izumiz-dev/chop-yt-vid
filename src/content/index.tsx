@@ -172,7 +172,7 @@ function ClipPanel() {
 
     const diff = (startSeconds !== null && endSeconds !== null) ? endSeconds - startSeconds : null;
     const frameDiff = (startFrame !== null && endFrame !== null) ? endFrame - startFrame : null;
-    const isValid = diff !== null && diff > 0 && diff <= 30;
+    const isValid = diff !== null && diff > 0 && diff <= 120;
 
     if (!isEnabled) return null;
 
@@ -641,9 +641,9 @@ function ClipPanel() {
                     <span style={{
                         fontSize: '1.8rem',
                         fontWeight: '900',
-                        color: diff === null ? theme.colors.textSecondary : (diff <= 0 || diff > 30) ? theme.colors.accent : theme.colors.success
+                        color: diff === null ? theme.colors.textSecondary : (diff <= 0 || diff > 120) ? theme.colors.accent : theme.colors.success
                     }}>
-                        {diff === null ? 'Select range' : diff <= 0 ? 'Invalid' : diff > 30 ? 'Too long!' : `${diff.toFixed(2)}s`}
+                        {diff === null ? 'Select range' : diff <= 0 ? 'Invalid' : diff > 120 ? 'Too long!' : `${diff.toFixed(2)}s`}
                     </span>
                     {frameDiff !== null && frameDiff > 0 && (
                         <span style={{ fontSize: '1.3rem', color: theme.colors.textSecondary, fontFamily: 'monospace', fontWeight: '700' }}>{frameDiff} frames</span>

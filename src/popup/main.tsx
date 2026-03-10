@@ -71,7 +71,7 @@ function App() {
     };
 
     const diff = (startSeconds !== null && endSeconds !== null) ? endSeconds - startSeconds : null;
-    const isValid = diff !== null && diff > 0 && diff <= 30;
+    const isValid = diff !== null && diff > 0 && diff <= 120;
 
     const startCapture = () => {
         setCapturing(true);

@@ -51,7 +51,7 @@ A Chrome extension built with **Preact**, **TypeScript**, and **Vite** designed 
 1. Go to any YouTube video (`youtube.com/watch...`).
 2. Scroll just below the player. You will see an injected control panel: **"🎬 YouTube Clip Capturer"**.
 3. Use the on-page dropdown menus to customize your **Aspect Ratio**, **Scale**, **Bitrate**, **Latency**, and **Hardware Acceleration**. You can also toggle **Force 30fps**.
-4. Play the video and use the **Set Start** and **Set End** buttons to define your clip boundaries. Maximum allowed duration is 30 seconds.
+4. Play the video and use the **Set Start** and **Set End** buttons to define your clip boundaries. Maximum allowed duration is 120 seconds.
 5. Once your boundaries are set and valid, click the extension's icon in the top right Chrome toolbar to open the Popup.
 6. Review the summary of your recording parameters in the popup.
 7. Click **🚀 Start Capture** in the popup.
