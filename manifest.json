@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "YouTube Clip Capturer (60fps)",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Capture a perfectly cropped, high-quality 60fps clip from YouTube videos without UI.",
     "permissions": [
         "activeTab",
