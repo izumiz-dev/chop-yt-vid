@@ -18,7 +18,14 @@ A Chrome extension built with **Preact**, **TypeScript**, and **Vite** designed 
   - **Force 30fps Toggle** (Saves space/processing power when 60fps isn't needed)
 - **Hardware Audio Resampling**: Uses the Web Audio API (`AudioContext`) to natively downsample Chrome's 96kHz tab audio streams to 48kHz on the fly, ensuring full compliance with WebCodecs AAC MP4 encoder limits.
 
-## 🏗 Architecture / Tech Stack
+## 💻 System Requirements
+
+This extension performs heavy real-time video encoding within the browser. For the best experience (60fps, 100% scale, 30Mbps):
+- **GPU with Hardware Encoder**: Highly recommended (e.g., NVIDIA NVENC, AMD AMF, or Intel QuickSync). Modern GPUs like **NVIDIA RTX 30/40 series** provide the most stable and highest quality output.
+- **CPU**: Recent multi-core processor to handle tab capture and audio resampling simultaneously.
+- **Optimization Tip**: If you experience dropped frames or stuttering, try lowering the **Scale** to 75% or 50%, or enabling **Force 30fps**.
+
+## 🏗 Architecture / Technology Stack
 
 - **Framework**: Preact + TypeScript
 - **Build Tool**: Vite + CRXJS Vite Plugin
